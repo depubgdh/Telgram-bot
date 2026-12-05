@@ -10,3 +10,4 @@ python-multipart==0.0.34
 httpx==0.29.0
 python-dotenv==1.2.4
 # Render / Neon (PostgreSQL) da ishlatsangiz qo'shing:  asyncpg
+asyncpg>=0.31.0
