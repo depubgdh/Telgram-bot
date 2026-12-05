@@ -16,9 +16,13 @@ from aiogram.types import (BufferedInputFile, CallbackQuery, InlineKeyboardButto
                            InlineKeyboardMarkup, Message)
 from sqlalchemy import select
 
+from decimal import ROUND_CEILING, Decimal
+
 from admins import admin_ids, is_admin
-from bot import bot, dp, edit_or_send, guard
-from db import Nft, Session, User, UserItem, get_user
+from bot import bot, dp, edit_or_send, fmt, fmt_ton, guard
+from db import (Nft, Session, User, UserItem, VaultGift, change_balance, get_setting,
+                get_user)
+from vault import vault_conn
 
 log = logging.getLogger(__name__)
 router = Router()
@@ -92,41 +96,103 @@ class GiftError(Exception):
     pass
 
 
-async def request_gift(user: User, item_id: int, username: str) -> UserItem:
+async def withdraw_fee() -> tuple[Decimal, int]:
+    """Chiqarib olish komissiyasi: (TON, so'mdagi ekvivalenti)."""
+    fee = await get_setting("nft_wd_fee_ton")
+    uzs = int((fee * await get_setting("ton_uzs")).to_integral_value(rounding=ROUND_CEILING))
+    return fee, uzs
+
+
+async def request_gift(user: User, item_id: int, username: str) -> tuple[UserItem, bool]:
+    """NFT ni chiqarib olish. Komissiya (0.45 TON; TON yetmasa — so'mdagi ekvivalenti) olinadi.
+    Ombordagi NFT bo'lsa — bot o'zi o'tkazadi; aks holda adminga so'rov ketadi.
+    Qaytaradi: (buyum, avtomatik yuborildimi)."""
     uname = norm_username(username)
     if not uname:
         raise GiftError("Username noto'g'ri. Masalan: @ali_123 (kamida 5 belgi)")
+    fee_ton, fee_uzs = await withdraw_fee()
     async with Session() as s:
         it = await s.get(UserItem, item_id, with_for_update=True)
         if not it or it.user_id != user.id:
             raise GiftError("Buyum topilmadi")
         if it.gift_status != "owned":
             raise GiftError("Bu buyum uchun so'rov allaqachon yuborilgan")
+        if it.listing_nft_id:
+            n = await s.get(Nft, it.listing_nft_id)
+            if n and n.active and n.seller_item_id == it.id:
+                raise GiftError("Bu NFT sotuvda turibdi. Avval «Sotuvdan olish» ni bosing")
+            it.listing_nft_id = None
+        fee_cur, fee_amt = "TON", fee_ton
+        if fee_ton > 0:
+            u = await s.get(User, user.id)
+            if Decimal(u.ton) < fee_ton:
+                fee_cur, fee_amt = "UZS", Decimal(fee_uzs)
+            if not await change_balance(s, user.id, fee_cur, -fee_amt, "nft_fee", note=it.title):
+                raise GiftError(f"Chiqarib olish komissiyasi: {fmt_ton(fee_ton)} TON (yoki {fmt(fee_uzs)} so'm). "
+                                "Balansingizni to'ldiring")
         link = it.link
         if not link and it.nft_id:
             n = await s.get(Nft, it.nft_id)
             link = n.link if n else None
         it.link = link
+        it.fee_cur, it.fee_amt = fee_cur, fee_amt
         it.gift_status, it.gift_to, it.gift_at = "requested", uname, datetime.utcnow()
+        vg = await s.get(VaultGift, it.slug) if it.slug else None
+        ogid, tstars = (vg.ogid, vg.tstars) if vg and vg.status == "in" and vg.item_id == it.id else (None, 0)
         await s.commit()
+    fee_txt = f"{fmt_ton(fee_amt)} TON" if fee_cur == "TON" else f"{fmt(fee_amt)} so'm"
+
+    # 1) ombordagi NFT — bot o'zi yuboradi
+    bc = await vault_conn()
+    err = None
+    if ogid and bc:
+        info = await lookup_profile(uname)
+        if info["found"] and info["tg_id"]:
+            try:
+                await bot.transfer_gift(business_connection_id=bc, owned_gift_id=ogid,
+                                        new_owner_chat_id=info["tg_id"], star_count=tstars or None)
+                async with Session() as s:
+                    it = await s.get(UserItem, item_id)
+                    it.gift_status = "sent"
+                    vg = await s.get(VaultGift, it.slug)
+                    if vg:
+                        vg.status = "out"
+                    await s.commit()
+                for a in await admin_ids():
+                    try:
+                        await bot.send_message(a, f"📤 NFT avtomatik yuborildi: <b>{html.escape(it.title)}</b> → @{uname}\n"
+                                                  f"Egasi: {user.tg_id} @{user.username or '-'} · komissiya {fee_txt}")
+                    except Exception:
+                        pass
+                return it, True
+            except Exception as e:
+                err = str(e)
+                log.warning("transfer_gift xatosi: %s", e)
+        else:
+            err = "bot bu profilni ko'ra olmadi (foydalanuvchi botga /start bosmagan)"
+
+    # 2) qo'lda: adminga so'rov
     text = (f"📤 <b>Sovg'ani yuborish so'rovi #{it.id}</b>\n\n"
             f"🎁 {html.escape(it.title)}\n"
             f"🔗 Sovg'a silkasi: {html.escape(link) if link else '⚠️ silka kiritilmagan (NFT boshqaruvida «🔗 Havola» qo`shing)'}\n\n"
             f"➡️ Yuboriladigan akkaunt: <b>@{uname}</b>\n"
-            f"👤 Xaridor: {user.tg_id} @{user.username or '-'} {user.phone or ''}")
+            f"👤 Egasi: {user.tg_id} @{user.username or '-'} {user.phone or ''}\n"
+            f"💸 Komissiya olindi: {fee_txt}")
+    if err:
+        text += f"\n\n⚠️ Avtomatik yuborilmadi: {html.escape(err[:200])}\nOmbor akkauntidan qo'lda yuboring."
     rows = [[InlineKeyboardButton(text=f"👤 @{uname} profili", url=f"https://t.me/{uname}")]]
     if link and link.startswith("https://"):
         rows.append([InlineKeyboardButton(text="🎁 Sovg'ani ochish", url=link)])
-    rows.append([_b("✅ Yuborildi", f"gf:done:{it.id}")])
+    rows.append([_b("✅ Yuborildi", f"gf:done:{it.id}"), _b("❌ Bekor (komissiya qaytadi)", f"gf:no:{it.id}")])
     for a in await admin_ids():
         try:
             await bot.send_message(a, text, reply_markup=_kb(rows))
         except Exception:
             log.warning("Adminga sovg'a so'rovi yuborilmadi: %s", a)
-    return it
+    return it, False
 
 
-# ------------------------------------------------------------------ admin: «Yuborildi»
+# ------------------------------------------------------------------ admin: «Yuborildi» / «Bekor»
 @router.callback_query(F.data.startswith("gf:done:"))
 async def gift_done(c: CallbackQuery):
     if not await is_admin(c.from_user):
@@ -136,9 +202,13 @@ async def gift_done(c: CallbackQuery):
         it = await s.get(UserItem, iid, with_for_update=True)
         if not it:
             return await c.answer("Topilmadi", show_alert=True)
-        if it.gift_status == "sent":
-            return await c.answer("Allaqachon yuborilgan deb belgilangan", show_alert=True)
+        if it.gift_status != "requested":
+            return await c.answer("Allaqachon ko'rib chiqilgan", show_alert=True)
         it.gift_status = "sent"
+        if it.slug:
+            vg = await s.get(VaultGift, it.slug)
+            if vg and vg.item_id == it.id:
+                vg.status = "out"
         owner = await s.get(User, it.user_id)
         title, to = it.title, it.gift_to
         await s.commit()
@@ -151,6 +221,34 @@ async def gift_done(c: CallbackQuery):
     except Exception:
         pass
     await c.answer("Belgilandi")
+
+
+@router.callback_query(F.data.startswith("gf:no:"))
+async def gift_reject(c: CallbackQuery):
+    if not await is_admin(c.from_user):
+        return await c.answer("Ruxsat yo'q", show_alert=True)
+    iid = int(c.data.split(":")[2])
+    async with Session() as s:
+        it = await s.get(UserItem, iid, with_for_update=True)
+        if not it or it.gift_status != "requested":
+            return await c.answer("Allaqachon ko'rib chiqilgan", show_alert=True)
+        it.gift_status, it.gift_to = "owned", None
+        if it.fee_cur and Decimal(it.fee_amt or 0) > 0:
+            await change_balance(s, it.user_id, it.fee_cur, Decimal(it.fee_amt), "refund", note=f"NFT chiqarish bekor: {it.title}")
+        it.fee_amt = Decimal(0)
+        owner = await s.get(User, it.user_id)
+        title = it.title
+        await s.commit()
+    try:
+        await bot.send_message(owner.tg_id, f"❌ <b>{html.escape(title)}</b> ni chiqarib olish bekor qilindi. "
+                                            "NFT buyumlaringizda qoldi, komissiya qaytarildi.")
+    except Exception:
+        pass
+    try:
+        await c.message.edit_reply_markup(reply_markup=_kb([[_b("❌ Bekor qilingan", "gf:noop")]]))
+    except Exception:
+        pass
+    await c.answer("Bekor qilindi")
 
 
 @router.callback_query(F.data == "gf:noop")
@@ -184,7 +282,10 @@ async def gift_start(c: CallbackQuery, state: FSMContext):
     rows.append([_b("✏️ Boshqa username", f"gf:other:{iid}")])
     rows.append([_b("⬅️ Orqaga", f"itm:v:{iid}")])
     note = "" if u.username else "\n\n⚠️ Telegram'da username'ingiz yo'q, shuning uchun «O'zimga» tugmasi ko'rinmaydi."
-    await edit_or_send(c, f"📤 <b>Chiqarib olish</b>\n🎁 {html.escape(it.title)}\n\nSovg'ani qaysi akkauntga yuboramiz?{note}", _kb(rows))
+    fee_ton, fee_uzs = await withdraw_fee()
+    await edit_or_send(c, f"📤 <b>Chiqarib olish</b>\n🎁 {html.escape(it.title)}\n\n"
+                          f"💸 Komissiya: <b>{fmt_ton(fee_ton)} TON</b> (TON yetmasa — {fmt(fee_uzs)} so'm)\n\n"
+                          f"Sovg'ani qaysi akkauntga yuboramiz?{note}", _kb(rows))
 
 
 @router.callback_query(F.data.startswith("gf:other:"))
@@ -252,12 +353,15 @@ async def gift_ok(c: CallbackQuery):
         return
     _, _, iid, uname = c.data.split(":", 3)
     try:
-        it = await request_gift(u, int(iid), uname)
+        it, auto = await request_gift(u, int(iid), uname)
     except GiftError as e:
         return await c.answer(str(e), show_alert=True)
     await c.answer("✅ Yuborildi")
-    text = (f"✅ So'rov adminga yuborildi.\n🎁 {html.escape(it.title)} → <b>@{it.gift_to}</b>\n"
-            "Admin sovg'ani yuborgach, sizga xabar keladi.")
+    if auto:
+        text = f"✅ <b>{html.escape(it.title)}</b> → <b>@{it.gift_to}</b> akkauntiga yuborildi!"
+    else:
+        text = (f"✅ So'rov qabul qilindi.\n🎁 {html.escape(it.title)} → <b>@{it.gift_to}</b>\n"
+                "Sovg'a yuborilgach, sizga xabar keladi.")
     try:
         await c.message.edit_reply_markup(reply_markup=None)
     except Exception:

@@ -28,6 +28,7 @@ from db import (Application, Bonus, BonusClaim, Request, Session, Transaction,
                 get_user, set_setting)
 
 from uc import uc_kb  # noqa: E402
+from vault import listing_price  # noqa: E402
 
 router = Router()
 dp.include_router(router)
@@ -106,8 +107,12 @@ async def m_items(c: CallbackQuery):
                                  .order_by(UserItem.id.desc()).limit(30))).scalars().all()
     if not items:
         return await edit_or_send(c, "📦 <b>Mening buyumlarim</b>\n\nHozircha bo'sh. "
-                                     "NFT sotib olsangiz, shu yerda ko'rinadi.", back_kb())
-    rows = [[B(f"🎁 {it.title[:40]}", f"itm:v:{it.id}")] for it in items]
+                                     "NFT sotib oling yoki o'z NFT ingizni omborga qo'shing.",
+                                  KB([[B("➕ NFT qo'shish", "m:nftadd")], [B("⬅️ Orqaga", "m:main")]]))
+    mark = {"requested": "⏳ ", "sent": "✅ "}
+    rows = [[B(f"{'🏷 ' if it.listing_nft_id and it.gift_status == 'owned' else mark.get(it.gift_status, '🎁 ')}{it.title[:40]}",
+               f"itm:v:{it.id}")] for it in items]
+    rows.append([B("➕ NFT qo'shish", "m:nftadd")])
     rows.append([B("⬅️ Orqaga", "m:main")])
     await edit_or_send(c, f"📦 <b>Mening buyumlarim</b> ({len(items)} ta):", KB(rows))
 
@@ -122,10 +127,19 @@ async def item_view(c: CallbackQuery):
         it = await s.get(UserItem, iid)
     if not it or it.user_id != u.id:
         return await c.answer("Topilmadi", show_alert=True)
-    cap = f"{it.card_text}\n\n🧾 To'langan: {esc(it.paid)}\n📅 {it.created_at:%d.%m.%Y %H:%M}"
+    cap = f"{it.card_text}\n\n🧾 {esc(it.paid)}\n📅 {it.created_at:%d.%m.%Y %H:%M}"
+    if it.link:
+        cap += f"\n🔗 {esc(it.link)}"
     rows = []
-    if it.gift_status == "owned":
-        rows.append([B("📤 Chiqarib olish", f"gf:start:{it.id}")])
+    price = await listing_price(it)
+    fee = fmt_ton(await get_setting("nft_wd_fee_ton"))
+    if it.gift_status == "owned" and price is not None:
+        cap += f"\n\n🏷 <b>Sotuvda: {fmt(price)} so'm</b> (0% komissiya)"
+        rows.append([B("✏️ Narxni o'zgartirish", f"vl:sell:{it.id}"), B("🚫 Sotuvdan olish", f"vl:unl:{it.id}")])
+    elif it.gift_status == "owned":
+        cap += "\n\n🔒 Bot omborida xavfsiz saqlanmoqda" if it.slug else ""
+        rows.append([B("💰 Sotuvga qo'yish (0%)", f"vl:sell:{it.id}")])
+        rows.append([B(f"📤 Chiqarib olish ({fee} TON)", f"gf:start:{it.id}")])
     elif it.gift_status == "requested":
         cap += f"\n\n⏳ Chiqarib olish so'rovi yuborilgan: @{esc(it.gift_to)} (admin yuborishini kuting)"
     else:
@@ -367,9 +381,8 @@ async def m_contract(c: CallbackQuery, state: FSMContext):
         return
     await state.clear()
     rows = [[B("⛑️ Hisobni muzlatish 🔑", "fz:menu")],
-            [B("⚖️ Pul ishlash ⛏️", "earn:menu")]]
-    if not u.can_sell:
-        rows.append([B("🏷️ NFT Sotish", "sell:menu")])
+            [B("⚖️ Pul ishlash ⛏️", "earn:menu")],
+            [B("🏷️ NFT Sotish", "sell:menu")]]
     rows.append([B("⬅️ Orqaga", "m:main")])
     await edit_or_send(c, "✔️ <b>Shartnoma tuzish 📝</b>\nInvestitsiya va xavfsizlik markazi:", KB(rows))
 
@@ -809,54 +822,17 @@ class Of(StatesGroup):
 
 @router.callback_query(F.data == "sell:menu")
 async def sell_menu(c: CallbackQuery, state: FSMContext):
+    """NFT sotish — hech qanday ariza va cheklovsiz: NFT omborga qo'shiladi va sotuvga qo'yiladi."""
     u = await guard(c)
     if not u:
         return
     await state.clear()
-    a = await last_app(u.id, "sell")
-    head = "🏷️ <b>NFT Sotish</b>\n\n"
-    if u.can_sell:
-        text = head + "✅ Siz tasdiqlangan sotuvchisiz. NFT taklifini adminga yuborishingiz mumkin."
-        rows = [[B("📤 NFT taklif qilish", "sell:offer")], [B("⬅️ Orqaga", "m:main")]]
-    elif a and a.status == "pending":
-        text, rows = head + "⏳ Arizangiz admin tomonidan ko'rib chiqilmoqda.", [[B("⬅️ Orqaga", "m:contract")]]
-    else:
-        text = (head + "O'z NFT laringizni sotish uchun anketa to'ldiring. Admin tasdiqlagandan so'ng, "
-                "asosiy menyuda «🏷️ NFT Sotish» bo'limi paydo bo'ladi.")
-        if a and a.status == "rejected":
-            text += "\n\n❌ Oldingi arizangiz rad etilgan. Qaytadan ariza berishingiz mumkin."
-        rows = [[B("📝 Anketa to'ldirish", "ap:start:sell")], [B("⬅️ Orqaga", "m:contract")]]
-    await edit_or_send(c, text, KB(rows))
-
-
-@router.callback_query(F.data == "sell:offer")
-async def sell_offer(c: CallbackQuery, state: FSMContext):
-    u = await guard(c)
-    if not u:
-        return
-    if not u.can_sell:
-        return await c.answer("Sotuvchi huquqi yo'q", show_alert=True)
-    await state.set_state(Of.offer)
-    await edit_or_send(c, "📤 NFT haqida ma'lumot yuboring (rasm va tagiga nom, narx, tavsif).\n"
-                          "Xabaringiz adminga yetkaziladi.", back_kb("sell:menu"))
-
-
-@router.message(Of.offer)
-async def sell_offer_msg(m: Message, state: FSMContext):
-    u = await active_user(m, state)
-    if not u:
-        return
-    if not u.can_sell:
-        await state.clear()
-        return
-    await state.clear()
-    await notify_admins(f"🏷️ <b>NFT taklifi</b>\n👤 {u.tg_id} @{u.username or '-'} {u.phone}")
-    for a in await admin_ids():
-        try:
-            await bot.copy_message(a, m.chat.id, m.message_id)
-        except Exception:
-            pass
-    await m.answer("✅ Taklifingiz adminga yuborildi.", reply_markup=back_kb("sell:menu"))
+    text = ("🏷️ <b>NFT Sotish</b> — cheklovsiz, 0% komissiya\n\n"
+            "1️⃣ «➕ NFT qo'shish» — NFT ni omborga yuboring, bot uni o'zi qabul qiladi.\n"
+            "2️⃣ «📦 Mening buyumlarim» → NFT → «💰 Sotuvga qo'yish» → narxni yozing.\n"
+            "3️⃣ Kimdir sotib olsa, pul darhol balansingizga tushadi.")
+    await edit_or_send(c, text, KB([[B("➕ NFT qo'shish", "m:nftadd")], [B("📦 Mening buyumlarim", "m:items")],
+                                    [B("⬅️ Orqaga", "m:main")]]))
 
 
 # =============================================================== Bonus olish (tugmali konkurs)

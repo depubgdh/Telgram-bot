@@ -61,6 +61,7 @@ class Nft(Base):
     link: Mapped[str | None] = mapped_column(String(300), nullable=True)       # NFT havolasi (ixtiyoriy tugma)
     badge: Mapped[str] = mapped_column(String(8), default="")                   # "" | "top" | "sale" — Mini App bosh sahifasida ko'rinadi
     old_price_uzs: Mapped[int] = mapped_column(BigInteger, default=0)          # "skidka" uchun eski narx (so'm), 0 = ko'rsatilmaydi
+    seller_item_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # foydalanuvchi sotuvga qo'ygan buyum (None = admin NFT si)
 
 
 class Transaction(Base):
@@ -120,6 +121,24 @@ class UserItem(Base):
     gift_status: Mapped[str] = mapped_column(String(12), default="owned")      # owned | requested | sent
     gift_to: Mapped[str | None] = mapped_column(String(64), nullable=True)     # qabul qiluvchi username
     gift_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    slug: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)   # NFT ombordagi sovg'a (PlushPepe-123)
+    listing_nft_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # sotuvga qo'yilgan bo'lsa — bozordagi Nft.id
+    fee_cur: Mapped[str | None] = mapped_column(String(8), nullable=True)      # chiqarib olish komissiyasi qaysi valyutada olingan
+    fee_amt: Mapped[Decimal] = mapped_column(Numeric(20, 9), default=Decimal(0))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class VaultGift(Base):
+    """NFT ombori: foydalanuvchilar Business akkauntga yuborgan noyob sovg'alar (bot o'zi topadi)."""
+    __tablename__ = "vault_gifts"
+    slug: Mapped[str] = mapped_column(String(100), primary_key=True)          # PlushPepe-123 (sovg'aning doimiy nomi)
+    ogid: Mapped[str] = mapped_column(String(200))                             # owned_gift_id (o'tkazish uchun)
+    item_id: Mapped[int | None] = mapped_column(Integer, nullable=True)        # kimning buyumi (UserItem.id)
+    status: Mapped[str] = mapped_column(String(10), default="in")              # in | out | system | unknown
+    tstars: Mapped[int] = mapped_column(BigInteger, default=0)                 # o'tkazish narxi (Stars), Telegram belgilaydi
+    title: Mapped[str] = mapped_column(String(200), default="")
+    attrs: Mapped[str] = mapped_column(Text, default="{}")                     # model / orqa fon / belgi
+    sender_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -196,6 +215,11 @@ _MIGRATIONS = [
     ("user_items", "gift_to", "VARCHAR(64)", "VARCHAR(64)"),
     ("user_items", "gift_at", "TIMESTAMP", "DATETIME"),
     ("user_items", "media", "VARCHAR(10) NOT NULL DEFAULT 'photo'", "VARCHAR(10) NOT NULL DEFAULT 'photo'"),
+    ("user_items", "slug", "VARCHAR(100)", "VARCHAR(100)"),
+    ("user_items", "listing_nft_id", "INTEGER", "INTEGER"),
+    ("user_items", "fee_cur", "VARCHAR(8)", "VARCHAR(8)"),
+    ("user_items", "fee_amt", "NUMERIC(20, 9) NOT NULL DEFAULT 0", "NUMERIC(20, 9) NOT NULL DEFAULT 0"),
+    ("nfts", "seller_item_id", "INTEGER", "INTEGER"),
 ]
 
 

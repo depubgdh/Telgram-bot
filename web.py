@@ -27,12 +27,15 @@ from sqlalchemy import func, select
 
 import config
 from admins import admin_ids, check_admin
-from bot import (KINDS, WD, bot, create_card_topup, fmt, fmt_ton,
-                 is_subscribed, j_cost, nft_card_text, rate_uzs, ton_cost)
+from bot import (KINDS, WD, BuyError, bot, create_card_topup, fmt, fmt_ton,
+                 is_subscribed, j_cost, notify_purchase, purchase_nft, rate_uzs, ton_cost)
 from db import (Banner, Nft, Request, Session, Transaction, User, UserItem,
                 change_balance, get_setting, get_user, pay_referral)
 
-from gifts import GiftError, lookup_profile, norm_username, profile_photo, public_info, request_gift  # noqa: E402
+from gifts import (GiftError, lookup_profile, norm_username, profile_photo, public_info,  # noqa: E402
+                   request_gift, withdraw_fee)
+from shop import ShopError, place_order, prices as shop_prices  # noqa: E402
+from vault import VaultError, list_item, unlist_item, vault_info  # noqa: E402
 from nft_fetch import parse_link  # noqa: E402
 from uc import uc_kb  # noqa: E402
 
@@ -141,12 +144,6 @@ async def balances(u: User) -> dict:
 async def wd_methods() -> dict:
     """Yechish usullari — botdagi bilan bir xil minimum va komissiyalar."""
     return {
-        "uc": {"label": "PUBG UC", "cur": "UC", "min": await get_setting("min_withdraw_uc"),
-               "fee": Decimal(0), "ask": "PUBG ID raqamingiz"},
-        "stars": {"label": "Stars", "cur": "STARS", "min": await get_setting("min_withdraw_stars"),
-                  "fee": Decimal(0), "ask": "Stars qabul qiladigan @username"},
-        "nft": {"label": "NFT", "cur": "UZS", "min": Decimal(0),
-                "fee": await get_setting("withdraw_nft_fee"), "ask": "NFT yuboriladigan @username"},
         "card": {"label": "Kartaga", "cur": "UZS", "min": await get_setting("min_withdraw_card"),
                  "fee": await get_setting("withdraw_card_fee"), "ask": "Karta raqamingiz"},
         "phone": {"label": "Telefonga", "cur": "UZS", "min": await get_setting("min_withdraw_phone"),
@@ -197,7 +194,7 @@ async def me(x_init_data: str = Header(...)):
         "total_uzs": 0 if u.frozen else int(total),
         "rates": rates,
         "topup": {"card": config.CARD_NUMBER, "owner": config.CARD_OWNER,
-                  "min": int(await get_setting("topup_min")), "fee": float(await get_setting("topup_card_fee")),
+                  "min": int(await get_setting("topup_min")), "fee": 0,
                   "ton_wallet": config.TON_WALLET, "ton_memo": f"U{u.tg_id}", "ton_min": 0.1},
         "support": config.SUPPORT_USERNAME,
         "bot": await _bot_uname_safe(),
@@ -205,6 +202,9 @@ async def me(x_init_data: str = Header(...)):
                          "fee": float(m["fee"]), "ask": m["ask"]} for k, m in methods.items()},
         "uc_packs": [{"qty": q, "price": int(rates["uc_uzs"] * q)} for q in UC_PACKS],
         "friends": {"count": friends, "link": link, "earner": bool(u.earner)},
+        "shop": await shop_prices(),
+        "vault": await vault_info(),
+        "nft_fee": {"ton": fmt_ton((await withdraw_fee())[0]), "uzs": (await withdraw_fee())[1]},
     }
 
 
@@ -370,12 +370,14 @@ async def nfts(x_init_data: str = Header(...)):
     jr, tr = await get_setting("j_uzs"), await get_setting("ton_uzs")
     async with Session() as s:
         items = (await s.execute(select(Nft).where(Nft.active, Nft.stock > 0).order_by(Nft.id))).scalars().all()
+        mine = set((await s.execute(select(UserItem.id).where(UserItem.user_id == me_.id))).scalars().all())
     return [{"id": n.id, "title": n.title, "photo": bool(n.photo_file_id), "kind": media_kind(n.media), "link": (n.link or "") if adm else "",   # silka faqat adminga
              "anim": has_anim(n.media, n.link), "coll": coll_name(n),
              "model": n.model, "model_pct": n.model_pct, "backdrop": n.backdrop, "backdrop_pct": n.backdrop_pct,
              "symbol": n.symbol, "symbol_pct": n.symbol_pct, "price_uzs": int(n.price_uzs),
              "price_j": j_cost(n.price_uzs, jr), "price_ton": float(ton_cost(n.price_uzs, tr)), "price_stars": int(n.price_stars), "stock": int(n.stock),
-             "badge": n.badge or "", "old_price_uzs": int(n.old_price_uzs or 0)}
+             "badge": n.badge or "", "old_price_uzs": int(n.old_price_uzs or 0),
+             "user_sale": bool(n.seller_item_id), "mine": n.seller_item_id in mine}
             for n in items]
 
 
@@ -387,47 +389,12 @@ class BuyIn(BaseModel):
 @app.post("/api/nft/buy")
 async def nft_buy(body: BuyIn, x_init_data: str = Header(...)):
     u = await auth(x_init_data, write=True)
-    cur = body.cur.lower()
-    if cur not in ("uzs", "stars", "j", "ton"):
-        raise HTTPException(400, "Noto'g'ri valyuta")
-    stars_rate, j_rate, ref_pct = await get_setting("stars_uzs"), await get_setting("j_uzs"), await get_setting("ref_nft_pct")
-    ton_rate = await get_setting("ton_uzs")
-    async with Session() as s:
-        n = await s.get(Nft, body.nft_id, with_for_update=True)   # ikki kishi bir vaqtda olmasligi uchun qulflanadi
-        if not n or not n.active or n.stock <= 0:
-            raise HTTPException(409, "Afsuski, bu NFT allaqachon sotilgan")
-        if cur == "uzs":
-            price = int(n.price_uzs)
-            base = Decimal(price)
-        elif cur == "stars":
-            price = int(n.price_stars)
-            base = Decimal(price) * stars_rate
-        elif cur == "ton":
-            price = ton_cost(n.price_uzs, ton_rate)
-            base = price * ton_rate
-        else:
-            price = j_cost(n.price_uzs, j_rate)
-            base = Decimal(price) * j_rate
-        if price <= 0:
-            raise HTTPException(400, "Bu usulda sotib olib bo'lmaydi")
-        price_txt = fmt_ton(price) if cur == "ton" else fmt(price)
-        if not await change_balance(s, u.id, cur.upper(), Decimal(-price), "buy_nft", note=n.title):
-            raise HTTPException(400, "Balansda mablag' yetarli emas")
-        n.stock -= 1
-        if n.stock <= 0:
-            n.active = False
-        s.add(UserItem(user_id=u.id, nft_id=n.id, title=n.title, card_text=nft_card_text(n, price=False),
-                       photo_file_id=n.photo_file_id, media=n.media or "photo", link=n.link, paid=f"{price_txt} {cur.upper()}"))
-        ref_info = await pay_referral(s, u, base, ref_pct, "nft")
-        await s.commit()
-    await tell_admins(f"🎁 NFT sotildi (Mini App): <b>{html.escape(n.title)}</b>\n"
-                      f"Xaridor: {u.tg_id} @{u.username or '-'} {u.phone}\n"
-                      f"To'lov: {price_txt} {cur.upper()}\n"
-                      f"🔗 Sovg'a silkasi: {html.escape(n.link) if n.link else '—'}\n"
-                      "Xaridor «Chiqarib olish» ni bossa, qayerga yuborish so'rovi alohida keladi.")
-    if ref_info:
-        await tell(ref_info[0], f"💰 Do'stlaringizdan biri NFT xarid qildi: sizga +{fmt(ref_info[1])} so'm referal foyda.")
-    return {"ok": True, "msg": "Xarid qilindi! Admin NFT ni tez orada yuboradi."}
+    try:
+        r = await purchase_nft(u, body.nft_id, body.cur)
+    except BuyError as e:
+        raise HTTPException(409 if "sotil" in str(e) else 400, str(e).replace(" ❌", ""))
+    await notify_purchase(u, r, " (Mini App)")
+    return {"ok": True, "msg": "Xarid qilindi! NFT «Buyumlar» bo'limida."}
 
 
 def strip_tags(t: str) -> list[str]:
@@ -444,14 +411,126 @@ async def items(x_init_data: str = Header(...)):
     async with Session() as s:
         rows = (await s.execute(select(UserItem).where(UserItem.user_id == u.id)
                                 .order_by(UserItem.id.desc()).limit(50))).scalars().all()
-        ids = [it.nft_id for it in rows if it.nft_id]
+        ids = [x for it in rows for x in (it.nft_id, it.listing_nft_id) if x]
         nmap = {n.id: n for n in (await s.execute(select(Nft).where(Nft.id.in_(ids)))).scalars().all()} if ids else {}
-    return [{"id": it.id, "title": it.title, "nft_id": it.nft_id, "photo": bool(it.photo_file_id),
-             "kind": media_kind(it.media), "lines": strip_tags(it.card_text)[1:], "paid": it.paid, "date": f"{it.created_at:%d.%m.%Y}",
-             "gift_status": it.gift_status or "owned", "gift_to": it.gift_to or "",
-             "anim": bool(it.nft_id and it.nft_id in nmap and has_anim(nmap[it.nft_id].media, nmap[it.nft_id].link or it.link)),
-             "link": ((it.link or (nmap[it.nft_id].link if it.nft_id in nmap else "")) or "") if adm else ""}
-            for it in rows]
+    out = []
+    for it in rows:
+        src = nmap.get(it.nft_id)
+        link = it.link or (src.link if src else "") or ""
+        g = parse_link(link)
+        ln = nmap.get(it.listing_nft_id)
+        listed = int(ln.price_uzs) if ln and ln.active and ln.seller_item_id == it.id else None
+        if g:   # Telegram NFT: rasm va animatsiya Fragment'dan (ombordagi va bozordagi hammasi uchun)
+            thumb, anim = f"/ithumb/{it.id}", f"/ianim/{it.id}"
+        else:
+            thumb = f"/thumb/{it.nft_id}" if it.nft_id and it.photo_file_id else ""
+            anim = f"/anim/{it.nft_id}" if src and has_anim(src.media, src.link) else ""
+        out.append({"id": it.id, "title": it.title, "nft_id": it.nft_id, "photo": bool(it.photo_file_id),
+                    "kind": media_kind(it.media), "lines": strip_tags(it.card_text)[1:], "paid": it.paid,
+                    "date": f"{it.created_at:%d.%m.%Y}", "gift_status": it.gift_status or "owned", "gift_to": it.gift_to or "",
+                    "thumb": thumb, "anim_url": anim, "listed": listed, "vault": bool(it.slug),
+                    "link": link if (adm or it.slug) else ""})
+    return out
+
+
+async def _fragment(slug: str, kind: str) -> bytes | None:
+    """Fragment'dan NFT rasmi (webp) yoki animatsiyasi (Lottie JSON)."""
+    try:
+        async with httpx.AsyncClient(timeout=25, follow_redirects=True) as cl:
+            if kind == "thumb":
+                r = await cl.get(f"https://nft.fragment.com/gift/{slug}.webp")
+                return r.content if r.status_code == 200 and len(r.content) > 100 else None
+            r = await cl.get(f"https://nft.fragment.com/gift/{slug}.lottie.json")
+            if r.status_code == 200 and r.content.lstrip()[:1] == b"{":
+                return r.content
+            r = await cl.get(f"https://nft.fragment.com/gift/{slug}.tgs")
+            if r.status_code == 200 and r.content[:2] == b"\x1f\x8b":
+                return gzip.decompress(r.content)
+    except Exception:
+        return None
+    return None
+
+
+_islug_cache: dict[tuple[str, str], bytes] = {}
+
+
+async def _item_media(item_id: int, kind: str) -> Response:
+    async with Session() as s:
+        it = await s.get(UserItem, item_id)
+        link = (it.link if it else "") or ""
+        if it and not link and it.nft_id:
+            n = await s.get(Nft, it.nft_id)
+            link = (n.link if n else "") or ""
+    g = parse_link(link)
+    if not g:
+        raise HTTPException(404, "Rasm yo'q")
+    slug = f"{g[0].lower()}-{g[1]}"
+    data = _islug_cache.get((slug, kind))
+    if data is None:
+        data = await _fragment(slug, kind)
+        if data is None:
+            raise HTTPException(404, "Topilmadi")
+        if len(_islug_cache) > 120:
+            _islug_cache.clear()
+        _islug_cache[(slug, kind)] = data
+    return Response(data, media_type="image/webp" if kind == "thumb" else "application/json",
+                    headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/ithumb/{item_id}")
+async def item_thumb(item_id: int):
+    return await _item_media(item_id, "thumb")
+
+
+@app.get("/ianim/{item_id}")
+async def item_anim(item_id: int):
+    return await _item_media(item_id, "anim")
+
+
+class ListIn(BaseModel):
+    item_id: int
+    price: str
+
+
+@app.post("/api/item/list")
+async def item_list(body: ListIn, x_init_data: str = Header(...)):
+    """NFT ni sotuvga qo'yish — cheklovsiz, 0% komissiya (narx so'mda)."""
+    u = await auth(x_init_data, write=True)
+    price = to_dec(body.price)
+    try:
+        return {"ok": True, "msg": await list_item(u, body.item_id, int(price))}
+    except VaultError as e:
+        raise HTTPException(400, str(e))
+
+
+class ItemIn(BaseModel):
+    item_id: int
+
+
+@app.post("/api/item/unlist")
+async def item_unlist(body: ItemIn, x_init_data: str = Header(...)):
+    u = await auth(x_init_data, write=True)
+    try:
+        return {"ok": True, "msg": await unlist_item(u, body.item_id)}
+    except VaultError as e:
+        raise HTTPException(400, str(e))
+
+
+class ShopIn(BaseModel):
+    kind: str
+    qty: int
+    username: str
+    pay: str
+
+
+@app.post("/api/shop")
+async def shop_order(body: ShopIn, x_init_data: str = Header(...)):
+    """⭐ Stars / 💎 Premium sotib olish (o'ziga yoki do'stiga)."""
+    u = await auth(x_init_data, write=True)
+    try:
+        return {"ok": True, "msg": await place_order(u, body.kind, body.qty, body.username, body.pay)}
+    except ShopError as e:
+        raise HTTPException(400, str(e))
 
 
 # ------------------------------------------------------------------ sovg'ani chiqarib olish
@@ -502,10 +581,12 @@ class GiftSendIn(BaseModel):
 async def gift_send(body: GiftSendIn, x_init_data: str = Header(...)):
     u = await auth(x_init_data, write=True)
     try:
-        it = await request_gift(u, body.item_id, body.username)
+        it, auto = await request_gift(u, body.item_id, body.username)
     except GiftError as e:
         raise HTTPException(400, str(e))
-    return {"ok": True, "msg": f"So'rov adminga yuborildi: @{it.gift_to}. Admin sovg'ani yuborgach xabar keladi."}
+    if auto:
+        return {"ok": True, "msg": f"✅ NFT @{it.gift_to} akkauntiga yuborildi!"}
+    return {"ok": True, "msg": f"So'rov qabul qilindi: @{it.gift_to}. Sovg'a yuborilgach xabar keladi."}
 
 
 # ------------------------------------------------------------------ almashtirish

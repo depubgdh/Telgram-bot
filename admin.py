@@ -105,7 +105,7 @@ PANEL = KB([
     [B("👤 Foydalanuvchi kartochkasi", "adm:find")],
     [B("💱 Kurs va komissiyalar", "adm:settings")],
     [B("📊 Moliyaviy hisobot", "adm:fin"), B("🏆 Reyting", "adm:top")],
-    [B("🎁 NFT boshqaruvi", "adm:nfts")],
+    [B("🎁 NFT boshqaruvi", "adm:nfts"), B("🏦 NFT ombori", "adm:vault")],
     [B("🎉 Bonus yuborish", "adm:bonus"), B("📣 Reklama tarqatish", "adm:ad")],
     [B("📢 Majburiy kanal", "adm:channel"), B("📈 Statistika", "adm:stats")],
     [B("🖼 Mini App reklamasi", "adm:mb"), B("🎟 UC vaucherlar", "adm:uc")],
@@ -520,9 +520,11 @@ async def adm_main(c: CallbackQuery, state: FSMContext):
 
 # ------------------------------------------------------------ Kutayotgan so'rovlar
 async def send_request_card(chat_id: int, r: Request, u: User):
-    kind = {"topup": "💳 To'ldirish", "withdraw": "💸 Yechish", "uc_order": "🎮 UC buyurtma"}.get(r.kind, r.kind)
+    kind = {"topup": "💳 To'ldirish", "withdraw": "💸 Yechish", "uc_order": "🎮 UC buyurtma",
+            "shop": "🛍 Stars / Premium"}.get(r.kind, r.kind)
+    amt = fmt_ton(r.amount) if r.currency == "TON" else fmt(r.amount)
     cap = (f"{kind} #{r.id}\n👤 {u.tg_id} @{u.username or '-'} {u.phone or ''}\n"
-           f"Usul: {r.method}\nMiqdor: {fmt(r.amount)} {r.currency} (komissiya {fmt(r.fee)})")
+           f"Usul: {r.method}\nMiqdor: {amt} {r.currency} (komissiya {fmt(r.fee)})")
     if r.details:
         cap += f"\nRekvizit: {html.escape(r.details)}"
     markup = KB([[B("✅ Tasdiqlash", f"ad:ok:{r.id}"), B("❌ Rad etish", f"ad:no:{r.id}")]])
@@ -693,12 +695,13 @@ LABELS = {
     "ton_uzs": "1 TON = so'm",
     "markup_pct": "NFT ustama foizi %",
     "uc_uzs": "1 UC = so'm",
-    "topup_card_fee": "Karta to'ldirish komissiyasi %",
     "withdraw_card_fee": "Kartaga yechish %",
     "withdraw_phone_fee": "Telefonga yechish %",
-    "withdraw_nft_fee": "NFT yechish %",
-    "min_withdraw_uc": "Min. UC yechish",
-    "min_withdraw_stars": "Min. Stars yechish",
+    "nft_wd_fee_ton": "NFT chiqarish komissiyasi (TON)",
+    "star_ton": "Sotiladigan 1 ⭐ Star narxi (TON)",
+    "prem3_ton": "Premium 3 oy narxi (TON)",
+    "prem6_ton": "Premium 6 oy narxi (TON)",
+    "prem12_ton": "Premium 1 yil narxi (TON)",
     "j_uzs": "1 J🧧 = so'm (kunlik kurs)",
     "topup_min": "Min. karta to'ldirish (so'm)",
     "min_withdraw_phone": "Min. telefonga yechish (so'm)",
@@ -1698,3 +1701,20 @@ async def adm_mbd(c: CallbackQuery):
             await s.commit()
     await c.answer("O'chirildi")
     await show(c, "🗑 Reklama o'chirildi.", back("adm:mb"))
+
+
+# ------------------------------------------------------------ NFT ombori (Business akkaunt)
+@router.callback_query(F.data == "adm:vault")
+async def adm_vault(c: CallbackQuery):
+    from vault import vault_info
+    await c.answer()
+    v = await vault_info()
+    st = f"✅ ulangan: @{v['username']}" if v["ready"] else "❌ ulanmagan"
+    await show(c, "🏦 <b>NFT ombori</b>\n\n"
+                  f"Holat: {st}\nChiqarish komissiyasi: {v['fee_ton']} TON\n\n"
+                  "<b>Ulash:</b> NFT qabul qiladigan akkauntda (Telegram Premium kerak): Sozlamalar → Telegram Business → "
+                  "Chatbotlar → shu bot username'ini yozing va ruxsatlardan «Sovg'alar va Stars ni ko'rish», "
+                  "«Sovg'alarni o'tkazish», «Stars ni o'tkazish» ni yoqing. Akkaunt admin bo'lishi shart.\n\n"
+                  "Foydalanuvchilar NFT ni shu akkauntga yuboradi — bot 30 soniya ichida topib, egasining "
+                  "buyumlariga qo'shadi.\n\nBuyruqlar: /vault — ombor ro'yxati, /nftassign SLUG TG_ID — egasiz NFT ni biriktirish.",
+         back())

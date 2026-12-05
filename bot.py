@@ -1,688 +1,1099 @@
-# -*- coding: utf-8 -*-
-"""
-NFT / Stars / Premium bot — Termux uchun.
-Faqat bitta kutubxona kerak:  pip install requests
-Ishga tushirish:              python bot.py
-"""
-import os, json, time, sqlite3, threading, html, re, traceback
-import requests
+"""Telegram bot: ro'yxatdan o'tish, menyular, balans, to'ldirish, yechish, admin."""
+import html
+import json
+import logging
+from datetime import datetime
+from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
-# ===================== SOZLAMALAR =====================
-BOT_TOKEN       = os.getenv("BOT_TOKEN", "BU_YERGA_BOT_TOKEN")
-ADMIN_IDS       = [6942515055]          # admin Telegram ID lari
-GIFT_ACCOUNT_ID = 0                     # NFT qabul qiladigan akkaunt ID (0 = admin akkaunti)
-TON_WALLET      = "BU_YERGA_TON_HAMYON_MANZILI"
-TONCENTER_KEY   = ""                    # ixtiyoriy (toncenter.com dan bepul key)
-NFT_WITHDRAW_FEE = 0.45                 # NFT chiqarib olish komissiyasi (TON)
-DB_FILE         = "bot.db"
-# ======================================================
+from aiogram import Bot, Dispatcher, F, Router
+from aiogram.filters import Command, CommandStart
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import (CallbackQuery, ChatJoinRequest, ContentType, ErrorEvent,
+                           InlineKeyboardButton, InlineKeyboardMarkup,
+                           KeyboardButton, LabeledPrice, Message,
+                           PreCheckoutQuery, ReplyKeyboardMarkup,
+                           ReplyKeyboardRemove, WebAppInfo)
+from sqlalchemy import select
 
-API = "https://api.telegram.org/bot%s/" % BOT_TOKEN
-NANO = 10 ** 9
-PREMIUM_STARS = {3: 1000, 6: 1500, 12: 2500}   # Telegram talab qiladigan Stars narxi
+import config
+from db import (JoinRequest, Nft, Request, Session, Transaction, User,
+                 UserItem, change_balance, get_or_create_user, get_setting,
+                 get_str_setting, get_user, pay_referral, set_setting)
+from admins import admin_ids, check_admin, is_admin
+
+log = logging.getLogger(__name__)
+bot = Bot(config.BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+dp = Dispatcher(storage=MemoryStorage())
+router = Router()
+dp.include_router(router)
 
 
-# ---------------- Telegram API ----------------
-def api(method, **params):
-    data = {}
-    for k, v in params.items():
-        if v is None:
-            continue
-        data[k] = json.dumps(v) if isinstance(v, (dict, list, bool)) else v
+@dp.errors()
+async def on_error(event: ErrorEvent):
+    """Kutilmagan xato bo'lsa bot jim qolmasin: foydalanuvchiga xabar beradi, xatoni logga yozadi."""
+    exc, upd = event.exception, event.update
+    cq = upd.callback_query
+    if "message is not modified" in str(exc).lower():   # bir xil matnni qayta tahrirlash — zararsiz
+        if cq:
+            try:
+                await cq.answer()
+            except Exception:
+                pass
+        return True
+    log.exception("Handler xatosi", exc_info=exc)
     try:
-        r = requests.post(API + method, data=data, timeout=70).json()
-    except Exception as e:
-        r = {"ok": False, "description": str(e)}
-    if not r.get("ok") and method != "getUpdates":
-        print("[API xato]", method, r.get("description"))
-    return r
-
-
-def send(chat, text, kb=None):
-    return api("sendMessage", chat_id=chat, text=text, parse_mode="HTML",
-               reply_markup=kb, disable_web_page_preview=True)
-
-
-def ikb(rows):
-    return {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in rows]}
-
-
-def esc(s):
-    return html.escape(str(s or ""))
-
-
-# ---------------- Baza ----------------
-db = sqlite3.connect(DB_FILE, check_same_thread=False)
-db.row_factory = sqlite3.Row
-dblock = threading.RLock()
-
-
-def q(sql, args=()):
-    with dblock:
-        cur = db.execute(sql, args)
-        db.commit()
-        return cur
-
-
-def one(sql, args=()):
-    return q(sql, args).fetchone()
-
-
-def many(sql, args=()):
-    return q(sql, args).fetchall()
-
-
-q("""CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT, name TEXT,
-     bal INTEGER DEFAULT 0, created INTEGER)""")
-q("""CREATE TABLE IF NOT EXISTS nfts(id INTEGER PRIMARY KEY AUTOINCREMENT, ogid TEXT UNIQUE,
-     owner INTEGER, title TEXT, slug TEXT, num INTEGER, status TEXT DEFAULT 'held',
-     price INTEGER, tstars INTEGER DEFAULT 0, added INTEGER)""")
-q("CREATE TABLE IF NOT EXISTS deposits(hash TEXT PRIMARY KEY, uid INTEGER, amount INTEGER, t INTEGER)")
-q("""CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, kind TEXT,
-     info TEXT, amount INTEGER, status TEXT DEFAULT 'new', t INTEGER)""")
-q("CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)")
-
-DEFAULTS = {"star_price": "0.0115", "p3": "17.35", "p6": "23.14", "p12": "41.93",
-            "biz_conn": "", "gift_username": "", "gifts_init": "", "ton_init": ""}
-
-
-def S(k):
-    r = one("SELECT v FROM settings WHERE k=?", (k,))
-    return r["v"] if r else DEFAULTS.get(k, "")
-
-
-def setS(k, v):
-    q("INSERT OR REPLACE INTO settings(k,v) VALUES(?,?)", (k, str(v)))
-
-
-# ---------------- Pul ----------------
-def ton(n):
-    return ("%.4f" % ((n or 0) / NANO)).rstrip("0").rstrip(".")
-
-
-def to_nano(x):
-    return int(round(float(x) * NANO))
-
-
-def num(text):
-    try:
-        return float(text.replace(",", ".").strip())
+        if cq:
+            await cq.answer("⚠️ Xatolik yuz berdi, qayta urinib ko'ring", show_alert=True)
+        elif upd.message:
+            await upd.message.answer("⚠️ Xatolik yuz berdi, qayta urinib ko'ring.")
     except Exception:
-        return None
+        pass
+    return True
+
+TERMS = (
+    "📜 <b>Foydalanish shartlari</b>\n\n"
+    "1. Botdagi barcha to'lovlar admin nazoratida amalga oshiriladi.\n"
+    "2. Soxta chek yuborgan foydalanuvchi bloklanadi.\n"
+    "3. Hisobni to'ldirish komissiyasiz (0%). Yechib olish admin tasdiqlagandan so'ng bajariladi.\n"
+    "4. NFT lar bot omborida saqlanadi; ularni cheklovsiz sotish mumkin (0% komissiya).\n"
+    "5. NFT ni chiqarib olish komissiyasi — har bir NFT uchun 0.45 TON.\n"
+    "6. Stars / Premium buyurtmasida username to'g'riligi uchun xaridor javobgar."
+)
 
 
-def bal(uid):
-    r = one("SELECT bal FROM users WHERE id=?", (uid,))
-    return r["bal"] if r else 0
+class S(StatesGroup):
+    topup_amount = State()
+    topup_receipt = State()
+    withdraw_amount = State()
+    withdraw_details = State()
+    convert_amount = State()
+    buy_amount = State()
 
 
-def add_bal(uid, n):
-    q("UPDATE users SET bal=bal+? WHERE id=?", (n, uid))
+def fmt(n) -> str:
+    return f"{Decimal(n):,.0f}".replace(",", " ")
 
 
-def take_bal(uid, n):
-    return q("UPDATE users SET bal=bal-? WHERE id=? AND bal>=?", (n, uid, n)).rowcount == 1
+# ---------------------------------------------------------------- obuna
+async def is_subscribed(tg_id: int) -> bool:
+    ch = await get_str_setting("channel_id", config.CHANNEL_ID)
+    if not ch or ch == "-":
+        return True
+    if await check_admin(tg_id, None):  # adminlar o'zini qulflab qo'ymasin
+        return True
+    try:
+        m = await bot.get_chat_member(ch, tg_id)
+        if m.status in ("member", "administrator", "creator"):
+            return True
+    except Exception as e:  # kanal topilmasa / bot admin emas
+        log.warning("subscription check failed: %s", e)
+    # join request tashlagan ham obuna bo'lgan deb hisoblanadi
+    async with Session() as s:
+        row = (await s.execute(select(JoinRequest).where(JoinRequest.tg_id == tg_id))).first()
+    return row is not None
 
 
-def ensure_user(u):
-    q("INSERT OR IGNORE INTO users(id,username,name,created) VALUES(?,?,?,?)",
-      (u["id"], u.get("username"), u.get("first_name", ""), int(time.time())))
-    q("UPDATE users SET username=?, name=? WHERE id=?",
-      (u.get("username"), u.get("first_name", ""), u["id"]))
+@router.chat_join_request()
+async def on_join_request(req: ChatJoinRequest):
+    async with Session() as s:
+        if not await s.get(JoinRequest, (req.from_user.id, req.chat.id)):
+            s.add(JoinRequest(tg_id=req.from_user.id, chat_id=req.chat.id))
+            await s.commit()
 
 
-def find_user(username):
-    return one("SELECT * FROM users WHERE lower(username)=lower(?)", (username.lstrip("@"),))
+# ---------------------------------------------------------------- menyu
+def sbtn(text: str, data: str | None = None, style: str | None = None, **kw) -> InlineKeyboardButton:
+    """Tugma. style: "primary" (ko'k), "success" (yashil), "danger" (qizil) — Telegram'ning rangli tugmalari.
+    Eski mijozlarda rang ko'rinmaydi, lekin tugma baribir ishlaydi."""
+    args = dict(kw)
+    if data:
+        args["callback_data"] = data
+    if style:
+        args["style"] = style
+    return InlineKeyboardButton(text=text, **args)
 
 
-def to_admins(text, kb=None):
-    for a in ADMIN_IDS:
-        send(a, text, kb)
+DEFAULT_WELCOME = ("Hurmatli <b>{username}</b>! 👋\n\n"
+                   "Siz <b>NFT sovg'alar bozori</b>ga tashrif buyurdingiz. "
+                   "Bu yerda NFT sovg'alarni <b>so'mda ham</b> sotib olishingiz mumkin! 🎁")
 
 
-# ---------------- Menyu ----------------
-MAIN = {"keyboard": [["💎 Balans", "➕ To'ldirish"],
-                     ["⭐ Stars", "👑 Premium"],
-                     ["🛒 NFT bozor", "🖼 Mening NFTlarim"],
-                     ["🎁 NFT qo'shish", "📤 TON yechish"]],
-        "resize_keyboard": True}
-
-state = {}
-
-
-def m_balance(uid):
-    n = one("SELECT COUNT(*) c FROM nfts WHERE owner=? AND status IN ('held','listed')", (uid,))["c"]
-    send(uid, f"💎 Balans: <b>{ton(bal(uid))} TON</b>\n🖼 NFTlaringiz: <b>{n}</b> ta\n🆔 ID: <code>{uid}</code>")
-
-
-def m_topup(uid):
-    if TON_WALLET.startswith("BU_YERGA"):
-        return send(uid, "To'ldirish hali sozlanmagan.")
-    kb = {"inline_keyboard": [[{"text": "💎 Tonkeeper orqali to'lash",
-                                "url": f"https://app.tonkeeper.com/transfer/{TON_WALLET}?text={uid}"}]]}
-    send(uid, "➕ <b>Balansni to'ldirish — 0% komissiya</b>\n\n"
-              f"Hamyon:\n<code>{TON_WALLET}</code>\n\n"
-              f"Izoh (comment / memo) ga albatta yozing:\n<code>{uid}</code>\n\n"
-              "Pul 1 daqiqa ichida avtomatik tushadi. Izohsiz yuborilgan pul tushmaydi!", kb)
+# ---- sozlanadigan asosiy menyu (admin panel orqali tahrirlanadi) ----
+STYLE_DOT = {"success": "🟢", "primary": "🔵", "danger": "🔴", "": "⚪"}
+TABS = {"home": "🏠 Bosh sahifa", "nft": "🎁 NFT", "wallet": "💼 Hamyon", "items": "📦 Buyumlar", "friends": "👥 Do'stlar"}
+DEFAULT_MENU = [
+    {"id": "topup", "kind": "topup", "text": "💳 Hisobni to'ldirish", "style": "success", "w": 1},
+    {"id": "withdraw", "kind": "withdraw", "text": "💸 Yechib olish", "style": "success", "w": 1},
+    {"id": "stars", "kind": "stars", "text": "⭐ Stars / Premium", "style": "primary", "w": 1},
+    {"id": "nftadd", "kind": "nftadd", "text": "➕ NFT qo'shish", "style": "primary", "w": 1},
+    {"id": "items", "kind": "items", "text": "📦 Mening buyumlarim", "style": "success", "w": 1},
+    {"id": "contract", "kind": "contract", "text": "📝 Shartnoma tuzish", "style": "success", "w": 1},
+    {"id": "history", "kind": "history", "text": "📜 Tarix", "style": "success", "w": 1},
+    {"id": "accounts", "kind": "accounts", "text": "💼 Mening hisoblarim", "style": "primary", "w": 1},
+    {"id": "app", "kind": "app", "text": "📱 Open App", "style": "", "w": 2},
+]
+BUILTIN_KINDS = {d["id"] for d in DEFAULT_MENU}
+NEW_VISIBLE = {"stars", "nftadd"}   # yangi qo'shilgan tugmalar eski saqlangan menyuda ham darhol ko'rinadi
 
 
-def m_stars(uid):
-    p = float(S("star_price"))
-    send(uid, f"⭐ <b>Telegram Stars sotib olish</b>\n1 ⭐ = {p} TON\nMiqdorni tanlang (50 dan 100 000 gacha):",
-         ikb([[("⭐ 50", "st:50"), ("⭐ 100", "st:100"), ("⭐ 250", "st:250")],
-              [("⭐ 500", "st:500"), ("⭐ 1000", "st:1000"), ("✏️ Boshqa", "st:x")]]))
+async def load_menu() -> list[dict]:
+    """Saqlangan menyu; xato bo'lsa yoki yangi standart tugma qo'shilgan bo'lsa to'ldiriladi."""
+    items = []
+    try:
+        raw = json.loads(await get_str_setting("menu_cfg", "") or "null")
+        if isinstance(raw, list):
+            for it in raw:
+                if isinstance(it, dict) and it.get("id") and it.get("kind") and it.get("text"):
+                    if it["kind"] in BUILTIN_KINDS and it["id"] != it["kind"]:
+                        continue
+                    if it["kind"] not in BUILTIN_KINDS and it["kind"] not in ("url", "tab", "text"):
+                        continue
+                    it["style"] = it.get("style", "") if it.get("style", "") in STYLE_DOT else ""
+                    it["w"] = 2 if it.get("w") == 2 else 1
+                    items.append(it)
+    except Exception:
+        log.exception("menu_cfg o'qilmadi")
+        items = []
+    if not items:
+        return [dict(d) for d in DEFAULT_MENU]
+    have = {i["id"] for i in items}
+    for d in DEFAULT_MENU:
+        if d["id"] not in have:
+            items.append(dict(d) if d["id"] in NEW_VISIBLE else {**d, "hide": True})   # yangi standart tugma
+    return items
 
 
-def m_premium(uid):
-    send(uid, "👑 <b>Telegram Premium sotib olish</b>\nO'zingizga yoki do'stingizga. Muddatni tanlang:",
-         ikb([[(f"3 oy — {S('p3')} TON", "pr:3")],
-              [(f"6 oy — {S('p6')} TON", "pr:6")],
-              [(f"1 yil — {S('p12')} TON", "pr:12")]]))
+async def save_menu(items: list[dict]):
+    await set_setting("menu_cfg", json.dumps(items, ensure_ascii=False))
 
 
-def m_nft_add(uid):
-    if not S("biz_conn"):
-        return send(uid, "NFT qabul qilish hali yoqilmagan. Admin sozlamoqda, birozdan keyin urinib ko'ring.")
-    acc = S("gift_username")
-    send(uid, "🎁 <b>NFT qo'shish</b>\n\n"
-              f"1. NFT (sovg'a) ni shu akkauntga yuboring: <b>@{esc(acc)}</b>\n"
-              "2. «Mening nomimni yashirish» ni YOQMANG — bot sizni shu orqali taniydi.\n"
-              "3. 1 daqiqa ichida NFT «🖼 Mening NFTlarim» da paydo bo'ladi.\n\n"
-              "NFT bot hisobida xavfsiz saqlanadi. Sotuvga qo'yishingiz yoki "
-              f"istalgan payt chiqarib olishingiz mumkin (komissiya {NFT_WITHDRAW_FEE} TON).")
+def menu_button(it: dict) -> InlineKeyboardButton | None:
+    kind, text, style = it["kind"], it["text"], it.get("style") or None
+    sep = "&" if "?" in (config.WEBAPP_URL or "") else "?"
+    if kind == "app":
+        return sbtn(text, style=style, web_app=WebAppInfo(url=config.WEBAPP_URL)) if config.WEBAPP_URL else None
+    if kind == "items":
+        if config.WEBAPP_URL:
+            return sbtn(text, style=style, web_app=WebAppInfo(url=f"{config.WEBAPP_URL}{sep}tab=items"))
+        return sbtn(text, "m:items", style)
+    if kind == "url":
+        return sbtn(text, style=style, url=it.get("val", ""))
+    if kind == "tab":
+        if not config.WEBAPP_URL:
+            return None
+        return sbtn(text, style=style, web_app=WebAppInfo(url=f"{config.WEBAPP_URL}{sep}tab={it.get('val', 'home')}"))
+    if kind == "text":
+        return sbtn(text, f"mc:{it['id']}", style)
+    return sbtn(text, f"m:{kind}", style)
 
 
-def m_my_nfts(uid):
-    rows = many("SELECT * FROM nfts WHERE owner=? AND status IN ('held','listed') ORDER BY id DESC", (uid,))
-    if not rows:
-        return send(uid, "Sizda hali NFT yo'q. «🎁 NFT qo'shish» orqali qo'shing.")
-    btns = [[(("🏷 " if r["status"] == "listed" else "") + f"{r['title']} #{r['num']}", f"nft:{r['id']}")]
-            for r in rows[:50]]
-    send(uid, f"🖼 Sizning NFTlaringiz ({len(rows)} ta):", ikb(btns))
+async def main_kb(adm: bool = False, can_sell: bool = False) -> InlineKeyboardMarkup:
+    rows, buf = [], None
+    for it in await load_menu():
+        if it.get("hide"):
+            continue
+        try:
+            btn = menu_button(it)
+        except Exception:
+            log.exception("menyu tugmasi")
+            continue
+        if btn is None:
+            continue
+        if it["w"] == 2:
+            if buf:
+                rows.append([buf]); buf = None
+            rows.append([btn])
+        elif buf:
+            rows.append([buf, btn]); buf = None
+        else:
+            buf = btn
+    if buf:
+        rows.append([buf])
+    if can_sell:
+        rows.append([sbtn("🏷️ NFT Sotish", "sell:menu")])
+    if adm:
+        rows.append([sbtn("👑 Admin panel", "adm:main")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def m_market(uid):
-    rows = many("SELECT * FROM nfts WHERE status='listed' ORDER BY price ASC LIMIT 50")
-    if not rows:
-        return send(uid, "🛒 Bozorda hozircha NFT yo'q.")
-    btns = [[(f"{r['title']} #{r['num']} — {ton(r['price'])} TON", f"mk:{r['id']}")] for r in rows]
-    send(uid, "🛒 <b>NFT bozor</b> — arzonidan boshlab:", ikb(btns))
+@router.callback_query(F.data.startswith("mc:"))
+async def menu_text_btn(c: CallbackQuery):
+    """Admin qo'shgan «matn» tugmasi bosilganda matnni ko'rsatadi."""
+    cid = c.data[3:]
+    it = next((i for i in await load_menu() if i["id"] == cid and i["kind"] == "text"), None)
+    await c.answer()
+    if not it:
+        return
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⬅️ Orqaga", callback_data="m:main")]])
+    try:
+        await c.message.edit_text(it.get("val") or it["text"], reply_markup=kb)
+    except Exception:
+        try:
+            await c.message.delete()
+        except Exception:
+            pass
+        await c.message.answer(it.get("val") or it["text"], reply_markup=kb)
 
 
-def m_withdraw(uid):
-    state[uid] = {"step": "wd_amount"}
-    send(uid, f"📤 Qancha TON yechasiz?\nBalans: <b>{ton(bal(uid))} TON</b>")
+def fmt_ton(n) -> str:
+    s = f"{Decimal(n):f}"
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
+    return s or "0"
 
 
-MENU = {"💎 Balans": m_balance, "➕ To'ldirish": m_topup, "⭐ Stars": m_stars,
-        "👑 Premium": m_premium, "🎁 NFT qo'shish": m_nft_add, "🖼 Mening NFTlarim": m_my_nfts,
-        "🛒 NFT bozor": m_market, "📤 TON yechish": m_withdraw}
+def j_cost(price_uzs: int, rate: Decimal) -> int:
+    """NFT narxi J🧧 da (so'm narxi / kurs, yuqoriga yaxlitlanadi)."""
+    if rate <= 0 or price_uzs <= 0:
+        return 0
+    return int((Decimal(price_uzs) / rate).to_integral_value(rounding=ROUND_CEILING))
 
 
-# ---------------- Stars / Premium ----------------
-def ask_recipient(uid, st):
-    st["step"] = "recipient"
-    state[uid] = st
-    send(uid, "Kimga? Telegram username yozing (masalan <code>@durov</code>) yoki tugmani bosing:",
-         ikb([[("👤 O'zimga (Buy for me)", "me")]]))
+def ton_cost(price_uzs: int, rate: Decimal) -> Decimal:
+    """NFT narxi TON da (so'm narxi / TON kursi, 0.01 gacha yuqoriga yaxlitlanadi)."""
+    if rate <= 0 or price_uzs <= 0:
+        return Decimal(0)
+    return max(Decimal("0.01"), (Decimal(price_uzs) / rate).quantize(Decimal("0.01"), rounding=ROUND_CEILING))
 
 
-def ask_confirm(uid, st):
-    if st["kind"] == "stars":
-        st["price"] = to_nano(st["qty"] * float(S("star_price")))
-        what = f"⭐ {st['qty']} Stars"
+def detect_media(m: Message):
+    """Xabardan NFT mediasini aniqlaydi: rasm, sticker (.tgs/webm) yoki fayl. -> (file_id, tur) yoki (None, None)."""
+    if m.photo:
+        return m.photo[-1].file_id, "photo"
+    st = m.sticker
+    if st:
+        return st.file_id, "tgs" if st.is_animated else ("webm" if st.is_video else "webp")
+    d = m.document
+    if d:
+        name, mime = (d.file_name or "").lower(), d.mime_type or ""
+        if name.endswith(".tgs") or mime == "application/x-tgsticker":
+            return d.file_id, "tgsdoc"
+        if name.endswith(".webm") or mime == "video/webm":
+            return d.file_id, "webmdoc"
+        if mime.startswith("image/"):
+            return d.file_id, "photodoc"
+    return None, None
+
+
+async def answer_card(message: Message, file_id: str | None, media: str | None, caption: str, kb=None):
+    """NFT kartochkasini media turiga qarab yuboradi (rasm / animatsion sticker / fayl)."""
+    media = media or "photo"
+    try:
+        if file_id and media == "photo":
+            return await message.answer_photo(file_id, caption=caption, reply_markup=kb)
+        if file_id and media in ("tgs", "webm", "webp"):
+            await message.answer_sticker(file_id)
+        elif file_id and media == "photodoc":
+            return await message.answer_document(file_id, caption=caption, reply_markup=kb)
+        elif file_id:
+            caption += "\n\n🎞 Animatsiyani Mini App'da ko'ring."
+    except Exception:
+        log.exception("media yuborilmadi")
+    return await message.answer(caption, reply_markup=kb)
+
+
+def nft_card_text(n: Nft, jc: int | None = None, price: bool = True, tc: Decimal | None = None) -> str:
+    """Fragment uslubidagi NFT kartochkasi: Model / Orqa fon / Belgi va ularning foizlari."""
+    lines = [f"🎁 <b>{html.escape(n.title)}</b>", ""]
+    for label, name, pct in (("Model", n.model, n.model_pct),
+                             ("Orqa fon", n.backdrop, n.backdrop_pct),
+                             ("Belgi", n.symbol, n.symbol_pct)):
+        if name:
+            line = f"▫️ {label}: <b>{html.escape(name)}</b>"
+            if pct:
+                line += f"  <i>{html.escape(pct)}</i>"
+            lines.append(line)
+    if price:
+        lines.append("")
+        parts = []
+        if n.price_uzs > 0:
+            parts.append(f"{fmt(n.price_uzs)} so'm")
+        if jc:
+            parts.append(f"{fmt(jc)} J🧧")
+        if tc:
+            parts.append(f"{fmt_ton(tc)} TON")
+        if n.price_stars > 0:
+            parts.append(f"{n.price_stars} ⭐")
+        lines.append("💰 " + "  |  ".join(parts))
+        if n.stock is not None:
+            lines.append(f"📦 Qoldi: {n.stock} dona")
+    return "\n".join(lines)
+
+
+async def header(u: User) -> str:
+    return f"⭐️ Stars: {fmt(u.stars)}\nJ🧧: {fmt(u.j)}\n🇺🇿 So'm: {fmt(u.uzs)}"
+
+
+async def edit_or_send(c: CallbackQuery, text: str, markup: InlineKeyboardMarkup):
+    """Xabarni tahrirlaydi; rasmli xabar bo'lsa (tahrirlab bo'lmaydi) o'chirib, yangisini yuboradi."""
+    try:
+        await c.message.edit_text(text, reply_markup=markup)
+    except Exception:
+        try:
+            await c.message.delete()
+        except Exception:
+            pass
+        await c.message.answer(text, reply_markup=markup)
+
+
+async def show_main(target: Message | CallbackQuery, tg_id: int):
+    u = await get_user(tg_id)
+    adm = await check_admin(u.tg_id, u.username)
+    media_id, media_type = None, "photo"
+    if u.frozen:
+        text = ("🧊 <b>Hisobingiz muzlatilgan</b>\n\n⭐️ Stars: 0\nJ🧧: 0\n🇺🇿 So'm: 0\n\n"
+                "Ochish uchun parolni kiriting.")
+        rows = [[InlineKeyboardButton(text="🔓 Hisobni ochish", callback_data="fz:open")],
+                [InlineKeyboardButton(text="🔄 Parolni tiklash", callback_data="fz:reset")]]
+        if adm:
+            rows.append([InlineKeyboardButton(text="👑 Admin panel", callback_data="adm:main")])
+        kb = InlineKeyboardMarkup(inline_keyboard=rows)
     else:
-        st["price"] = to_nano(S("p%d" % st["months"]))
-        what = f"👑 Premium — {st['months']} oy"
-    st["step"] = "confirm"
-    state[uid] = st
-    to = "@" + st["to"] if st.get("to") else "o'zingizga"
-    send(uid, f"{what}\nKimga: <b>{esc(to)}</b>\nNarxi: <b>{ton(st['price'])} TON</b>\n"
-              f"Balans: {ton(bal(uid))} TON\n\n"
-              "📜 Shartlar: username to'g'riligi uchun o'zingiz javobgarsiz, bajarilgan buyurtma qaytarilmaydi.",
-         ikb([[("✅ Shartlarga roziman — sotib olish", "buy")], [("❌ Bekor qilish", "cancel")]]))
-
-
-def finalize(uid, st):
-    if not take_bal(uid, st["price"]):
-        return "Balans yetarli emas"
-    # Premium: agar oluvchi botda bo'lsa — avtomatik (botning Stars balansidan)
-    if st["kind"] == "premium" and st.get("to_id"):
-        r = api("giftPremiumSubscription", user_id=st["to_id"], month_count=st["months"],
-                star_count=PREMIUM_STARS[st["months"]])
-        if r.get("ok"):
-            send(uid, f"✅ Premium {st['months']} oy faollashtirildi!")
+        tgu = target.from_user
+        first = (tgu.first_name if tgu and not tgu.is_bot else "") or "do'stim"
+        who = f"@{u.username}" if u.username else first
+        tpl = await get_str_setting("welcome_text", DEFAULT_WELCOME)
+        greet = tpl.replace("{username}", html.escape(who)).replace("{name}", html.escape(first))
+        text = f"{greet}\n\n{await header(u)}"
+        kb = await main_kb(adm, u.can_sell)
+        media_id = await get_str_setting("welcome_media_id")
+        media_type = await get_str_setting("welcome_media_type", "photo")
+    msg = target.message if isinstance(target, CallbackQuery) else target
+    if media_id:   # admin bergan rasm / video / GIF bilan
+        if isinstance(target, CallbackQuery):
+            try:
+                await msg.delete()
+            except Exception:
+                pass
+        send = {"video": msg.answer_video, "animation": msg.answer_animation}.get(media_type, msg.answer_photo)
+        try:
+            await send(media_id, caption=text, reply_markup=kb)
             return
-    what = f"{st['qty']} Stars" if st["kind"] == "stars" else f"Premium {st['months']} oy"
-    info = f"{what} → @{st.get('to') or '-'} (id {st.get('to_id') or '-'})"
-    oid = q("INSERT INTO orders(uid,kind,info,amount,t) VALUES(?,?,?,?,?)",
-            (uid, st["kind"], info, st["price"], int(time.time()))).lastrowid
-    send(uid, f"✅ Buyurtma #{oid} qabul qilindi. Tez orada bajariladi.")
-    to_admins(f"🆕 Buyurtma #{oid}\n👤 <code>{uid}</code>\n{esc(info)}\n💎 {ton(st['price'])} TON",
-              ikb([[("✅ Bajarildi", f"ao:{oid}"), ("❌ Rad (pul qaytadi)", f"an:{oid}")]]))
+        except Exception as e:
+            log.warning("Bosh menyu medias yuborilmadi: %s", e)
+    elif isinstance(target, CallbackQuery):
+        try:
+            await msg.edit_text(text, reply_markup=kb)
+            return
+        except Exception:
+            pass
+    await msg.answer(text, reply_markup=kb)
 
 
-# ---------------- NFT amallari ----------------
-def nft_card(uid, nid):
-    n = one("SELECT * FROM nfts WHERE id=?", (nid,))
-    if not n or n["owner"] != uid or n["status"] not in ("held", "listed"):
-        return "NFT topilmadi"
-    link = f"https://t.me/nft/{n['slug']}"
-    if n["status"] == "listed":
-        st = f"🏷 Sotuvda: <b>{ton(n['price'])} TON</b>"
-        kb = [[("✏️ Narxni o'zgartirish", f"sell:{nid}")], [("🚫 Sotuvdan olish", f"unl:{nid}")]]
-    else:
-        st = "📦 Bot hisobida xavfsiz saqlanmoqda"
-        kb = [[("💰 Sotuvga qo'yish", f"sell:{nid}")],
-              [(f"📤 Chiqarib olish ({NFT_WITHDRAW_FEE} TON)", f"wdn:{nid}")]]
-    send(uid, f"🎁 <b>{esc(n['title'])} #{n['num']}</b>\n{link}\n\n{st}", ikb(kb))
+def back_kb(to="m:main") -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⬅️ Orqaga", callback_data=to)]])
 
 
-def buy_nft(uid, nid):
-    with dblock:
-        n = one("SELECT * FROM nfts WHERE id=?", (nid,))
-        if not n or n["status"] != "listed":
-            return "Bu NFT allaqachon sotilgan"
-        if n["owner"] == uid:
-            return "Bu o'zingizning NFT"
-        if not take_bal(uid, n["price"]):
-            return "Balans yetarli emas"
-        add_bal(n["owner"], n["price"])          # 0% komissiya — hammasi sotuvchiga
-        q("UPDATE nfts SET owner=?, status='held', price=NULL WHERE id=?", (uid, nid))
-    send(uid, f"✅ <b>{esc(n['title'])} #{n['num']}</b> sizniki! «🖼 Mening NFTlarim» da.")
-    send(n["owner"], f"💰 <b>{esc(n['title'])} #{n['num']}</b> sotildi! +{ton(n['price'])} TON balansingizda.")
+# ---------------------------------------------------------------- /start oqimi
+@router.message(CommandStart())
+async def start(m: Message, state: FSMContext):
+    await state.clear()
+    ref = None
+    nft_id = None
+    parts = (m.text or "").split(maxsplit=1)
+    if len(parts) > 1 and parts[1].startswith("ref_") and parts[1][4:].isdigit():
+        ref = int(parts[1][4:])
+    elif len(parts) > 1 and parts[1].startswith("nft_") and parts[1][4:].isdigit():
+        nft_id = int(parts[1][4:])   # do'st ulashgan sovg'a havolasi
+    u = await get_or_create_user(m.from_user.id, m.from_user.username, ref)
+    await is_admin(m.from_user)  # admin bo'lsa, ID si eslab qolinadi
+    if u.banned:
+        return await m.answer("⛔ Hisobingiz bloklangan.")
+    if u.blocked_until and u.blocked_until > datetime.utcnow():
+        mins = int((u.blocked_until - datetime.utcnow()).total_seconds() // 60) + 1
+        return await m.answer(f"⛔ Xavfsizlik maqsadida {mins} daqiqaga bloklangansiz.")
+    if not await is_subscribed(m.from_user.id):
+        link = await get_str_setting("channel_link", config.CHANNEL_LINK)
+        kb = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="📢 Kanalga o'tish", url=link)],
+            [InlineKeyboardButton(text="✅ Tekshirish", callback_data="chk:sub")]])
+        return await m.answer("Botdan foydalanish uchun kripto kanalga obuna bo'ling:", reply_markup=kb)
+    await after_sub(m, u, nft_id)
 
 
-def ask_nft_confirm(uid, st):
-    n = one("SELECT * FROM nfts WHERE id=?", (st["nft"],))
-    st["step"] = "nft_confirm"
-    state[uid] = st
-    to = "@" + st["to"] if st.get("to") else "o'zingizga"
-    send(uid, f"📤 <b>{esc(n['title'])} #{n['num']}</b> → {esc(to)}\nKomissiya: <b>{NFT_WITHDRAW_FEE} TON</b>",
-         ikb([[("✅ Tasdiqlayman", "nftok")], [("❌ Bekor qilish", "cancel")]]))
-
-
-def nft_withdraw(uid, st):
-    n = one("SELECT * FROM nfts WHERE id=?", (st["nft"],))
-    if not n or n["owner"] != uid or n["status"] != "held":
-        return "NFT topilmadi yoki sotuvda (avval sotuvdan oling)"
-    fee = to_nano(NFT_WITHDRAW_FEE)
-    if not take_bal(uid, fee):
-        return f"Komissiya uchun balansda {NFT_WITHDRAW_FEE} TON bo'lishi kerak"
-    if q("UPDATE nfts SET status='sending' WHERE id=? AND status='held'", (n["id"],)).rowcount != 1:
-        add_bal(uid, fee)
-        return "Xatolik, qayta urinib ko'ring"
-    r = api("transferGift", business_connection_id=S("biz_conn"), owned_gift_id=n["ogid"],
-            new_owner_chat_id=st["to_id"], star_count=n["tstars"] or None)
-    if r.get("ok"):
-        q("UPDATE nfts SET status='gone' WHERE id=?", (n["id"],))
-        send(uid, f"✅ <b>{esc(n['title'])} #{n['num']}</b> yuborildi!")
-    else:
-        q("UPDATE nfts SET status='held' WHERE id=?", (n["id"],))
-        add_bal(uid, fee)
-        send(uid, "❌ Yuborib bo'lmadi, komissiya qaytarildi. Admin tekshiradi.")
-        to_admins(f"⚠️ NFT #{n['id']} yuborilmadi: {esc(r.get('description'))}")
-
-
-# ---------------- Matnli qadamlar ----------------
-USER_RE = re.compile(r"^@?[A-Za-z0-9_]{4,32}$")
-
-
-def on_state(uid, st, text):
-    step = st["step"]
-    if step == "st_amount":
-        v = num(text)
-        if not v or int(v) != v or not 50 <= v <= 100000:
-            return send(uid, "50 dan 100 000 gacha butun son yozing:")
-        return ask_recipient(uid, {"kind": "stars", "qty": int(v)})
-
-    if step == "recipient":
-        if not USER_RE.match(text):
-            return send(uid, "Username noto'g'ri. Masalan: <code>@durov</code>")
-        st["to"] = text.lstrip("@")
-        u = find_user(st["to"])
-        st["to_id"] = u["id"] if u else None
-        return ask_confirm(uid, st)
-
-    if step == "sell_price":
-        v = num(text)
-        if not v or v <= 0:
-            return send(uid, "Narxni TON da yozing, masalan: <code>12.5</code>")
-        c = q("UPDATE nfts SET status='listed', price=? WHERE id=? AND owner=? AND status IN ('held','listed')",
-              (to_nano(v), st["nft"], uid)).rowcount
-        state.pop(uid, None)
-        return send(uid, f"✅ Sotuvga qo'yildi: {v} TON. Sotilganda pul darhol balansingizga tushadi."
-                    if c else "NFT topilmadi.")
-
-    if step == "nft_to":
-        if not USER_RE.match(text):
-            return send(uid, "Username noto'g'ri. Masalan: <code>@durov</code>")
-        u = find_user(text)
-        if not u:
-            return send(uid, "Bu foydalanuvchi botga /start bosmagan. Avval u botga kirsin.")
-        st.update(to=u["username"], to_id=u["id"])
-        return ask_nft_confirm(uid, st)
-
-    if step == "wd_amount":
-        v = num(text)
-        if not v or v <= 0 or to_nano(v) > bal(uid):
-            return send(uid, f"Noto'g'ri summa. Balans: {ton(bal(uid))} TON")
-        st.update(step="wd_addr", amt=to_nano(v))
-        return send(uid, "TON hamyon manzilingizni yuboring:")
-
-    if step == "wd_addr":
-        if len(text) < 40 or " " in text:
-            return send(uid, "Manzil noto'g'ri, qayta yuboring:")
-        state.pop(uid, None)
-        if not take_bal(uid, st["amt"]):
-            return send(uid, "Balans yetarli emas.")
-        oid = q("INSERT INTO orders(uid,kind,info,amount,t) VALUES(?,?,?,?,?)",
-                (uid, "ton", text, st["amt"], int(time.time()))).lastrowid
-        send(uid, f"✅ So'rov #{oid} yuborildi. Admin tasdiqlagach TON hamyoningizga tushadi.")
-        return to_admins(f"📤 TON yechish #{oid}\n👤 <code>{uid}</code>\n💎 {ton(st['amt'])} TON\n"
-                         f"Manzil: <code>{esc(text)}</code>",
-                         ikb([[("✅ Yuborildi", f"ao:{oid}"), ("❌ Rad (pul qaytadi)", f"an:{oid}")]]))
-
-
-# ---------------- Admin ----------------
-ADMIN_HELP = ("👨‍💼 <b>Admin buyruqlari</b>\n"
-              "/stats — statistika\n/orders — kutilayotgan buyurtmalar\n"
-              "/addbal ID TON — balans qo'shish (manfiy ham bo'ladi)\n"
-              "/set star_price 0.0115 — 1 Stars narxi (TON)\n"
-              "/set p3 17.35 | /set p6 23.14 | /set p12 41.93 — Premium narxlari\n"
-              "/assign NFT_ID USER_ID — egasi noma'lum NFT ni biriktirish\n\n"
-              "NFT qabul qilish: Telegram → Sozlamalar → Telegram Business → Chatbotlar → shu botni ulang "
-              "(sovg'alarni ko'rish va o'tkazish ruxsatlarini yoqing).")
-
-
-def admin_cmd(uid, text):
-    p = text.split()
-    c = p[0].lower()
-    if c == "/admin":
-        send(uid, ADMIN_HELP)
-    elif c == "/stats":
-        u = one("SELECT COUNT(*) c, COALESCE(SUM(bal),0) s FROM users")
-        n = one("SELECT COUNT(*) c FROM nfts WHERE status IN ('held','listed')")["c"]
-        o = one("SELECT COUNT(*) c FROM orders WHERE status='new'")["c"]
-        send(uid, f"👥 Foydalanuvchilar: {u['c']}\n💎 Jami balans: {ton(u['s'])} TON\n"
-                  f"🖼 Saqlanayotgan NFT: {n}\n🆕 Kutilayotgan buyurtma: {o}\n"
-                  f"🔗 Business: {'ulangan @' + S('gift_username') if S('biz_conn') else 'ulanmagan'}")
-    elif c == "/orders":
-        rows = many("SELECT * FROM orders WHERE status='new' ORDER BY id LIMIT 20")
-        if not rows:
-            send(uid, "Kutilayotgan buyurtma yo'q.")
-        for r in rows:
-            send(uid, f"#{r['id']} [{r['kind']}] 👤 <code>{r['uid']}</code>\n{esc(r['info'])}\n💎 {ton(r['amount'])} TON",
-                 ikb([[("✅ Bajarildi", f"ao:{r['id']}"), ("❌ Rad", f"an:{r['id']}")]]))
-    elif c == "/addbal" and len(p) == 3 and num(p[2]) is not None:
-        add_bal(int(p[1]), to_nano(num(p[2])))
-        send(uid, f"✅ {p[1]} balansi: {ton(bal(int(p[1])))} TON")
-    elif c == "/set" and len(p) == 3 and p[1] in ("star_price", "p3", "p6", "p12") and num(p[2]):
-        setS(p[1], num(p[2]))
-        send(uid, f"✅ {p[1]} = {num(p[2])}")
-    elif c == "/assign" and len(p) == 3:
-        q("UPDATE nfts SET owner=?, status='held' WHERE id=?", (int(p[2]), int(p[1])))
-        send(uid, "✅ Biriktirildi")
-        send(int(p[2]), "🎁 Sizga NFT biriktirildi. «🖼 Mening NFTlarim» ni oching.")
-    else:
+async def send_shared_nft(m: Message, nft_id: int) -> bool:
+    """Ulashilgan havola orqali kelganda sovg'a kartochkasini va Mini App'da ochish tugmasini ko'rsatadi."""
+    async with Session() as s:
+        n = await s.get(Nft, nft_id)
+    if not n or not n.active or n.stock <= 0:
+        await m.answer("😔 Bu sovg'a sotilgan yoki mavjud emas.")
         return False
+    cap = f"🎁 <b>{html.escape(n.title)}</b>\n"
+    for lbl, val in (("Model", n.model), ("Belgi", n.symbol), ("Orqa fon", n.backdrop)):
+        if val:
+            cap += f"• {lbl}: <b>{html.escape(val)}</b>\n"
+    cap += f"\n💰 Narxi: <b>{fmt(n.price_uzs)} so'm</b>"
+    rows = []
+    if config.WEBAPP_URL:
+        sep = "&" if "?" in config.WEBAPP_URL else "?"
+        rows.append([InlineKeyboardButton(text="🎁 Ko'rish va sotib olish",
+                                          web_app=WebAppInfo(url=f"{config.WEBAPP_URL}{sep}nft={n.id}"))])
+    rows.append([InlineKeyboardButton(text="🏠 Bosh menyu", callback_data="m:main")])
+    await answer_card(m, n.photo_file_id, n.media, cap, InlineKeyboardMarkup(inline_keyboard=rows))
     return True
 
 
-def admin_order(aid, oid, ok):
-    o = one("SELECT * FROM orders WHERE id=?", (oid,))
-    if not o or q("UPDATE orders SET status=? WHERE id=? AND status='new'",
-                  ("done" if ok else "rejected", oid)).rowcount != 1:
-        return "Allaqachon ko'rib chiqilgan"
-    if ok:
-        send(o["uid"], f"✅ #{oid} bajarildi!")
+async def after_sub(m: Message, u: User, nft_id: int | None = None):
+    if not u.terms_accepted:
+        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="✅ Roziman", callback_data="terms:ok")]])
+        return await m.answer(TERMS, reply_markup=kb)
+    if not u.phone:
+        return await ask_phone(m)
+    if nft_id and await send_shared_nft(m, nft_id):
+        return
+    await show_main(m, u.tg_id)
+
+
+async def ask_phone(m: Message):
+    kb = ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="📞 Raqamni yuborish", request_contact=True)]],
+                             resize_keyboard=True, one_time_keyboard=True)
+    await m.answer("Telefon raqamingizni yuboring (pastdagi tugma orqali):", reply_markup=kb)
+
+
+@router.callback_query(F.data == "chk:sub")
+async def chk_sub(c: CallbackQuery):
+    if not await is_subscribed(c.from_user.id):
+        return await c.answer("Hali obuna bo'lmagansiz ❌", show_alert=True)
+    await c.message.delete()
+    u = await get_user(c.from_user.id)
+    await after_sub(c.message, u)
+
+
+@router.callback_query(F.data == "terms:ok")
+async def terms_ok(c: CallbackQuery):
+    async with Session() as s:
+        u = (await s.execute(select(User).where(User.tg_id == c.from_user.id))).scalar_one()
+        u.terms_accepted = True
+        await s.commit()
+    await c.message.delete()
+    await ask_phone(c.message)
+
+
+@router.message(F.contact)
+async def got_contact(m: Message):
+    if m.contact.user_id != m.from_user.id:
+        return await m.answer("Iltimos, o'zingizning raqamingizni yuboring.")
+    async with Session() as s:
+        u = (await s.execute(select(User).where(User.tg_id == m.from_user.id))).scalar_one()
+        u.phone = m.contact.phone_number
+        await s.commit()
+    await m.answer("✅ Ro'yxatdan o'tdingiz!", reply_markup=ReplyKeyboardRemove())
+    await show_main(m, m.from_user.id)
+
+
+async def guard(c: CallbackQuery) -> User | None:
+    """Har bir amaldan oldin: ro'yxatdan o'tgan, bloklanmagan, obuna bo'lgan."""
+    u = await get_user(c.from_user.id)
+    if not u or not u.phone or u.banned or not await is_subscribed(c.from_user.id):
+        await c.answer("Avval /start bosing", show_alert=True)
+        return None
+    now = datetime.utcnow()
+    if u.blocked_until and u.blocked_until > now:
+        mins = int((u.blocked_until - now).total_seconds() // 60) + 1
+        await c.answer(f"⛔ Xavfsizlik maqsadida {mins} daqiqaga bloklangansiz.", show_alert=True)
+        return None
+    if u.frozen and not (c.data or "").startswith(("fz:", "m:main")):
+        await c.answer("🧊 Hisobingiz muzlatilgan. Asosiy menyudan parol bilan oching.", show_alert=True)
+        return None
+    return u
+
+
+@router.callback_query(F.data == "m:main")
+async def m_main(c: CallbackQuery, state: FSMContext):
+    await state.clear()
+    if await guard(c):
+        await show_main(c, c.from_user.id)
+
+
+# ---------------------------------------------------------------- NFT
+@router.callback_query(F.data == "nft:list")
+async def nft_list(c: CallbackQuery):
+    if not await guard(c):
+        return
+    async with Session() as s:
+        items = (await s.execute(select(Nft).where(Nft.active, Nft.stock > 0).order_by(Nft.id))).scalars().all()
+    if not items:
+        return await edit_or_send(c, "Hozircha NFT yo'q.", back_kb())
+    rows = [[InlineKeyboardButton(text=f"{n.title} — {fmt(n.price_uzs)} so'm",
+                                  callback_data=f"nft:v:{n.id}")] for n in items]
+    rows.append([InlineKeyboardButton(text="⬅️ Orqaga", callback_data="m:main")])
+    await edit_or_send(c, "🎁 <b>NFT / Sovg'alar</b>\nKartochkani ko'rish uchun tanlang:",
+                       InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("nft:v:"))
+async def nft_view(c: CallbackQuery):
+    if not await guard(c):
+        return
+    nid = int(c.data.split(":")[2])
+    async with Session() as s:
+        n = await s.get(Nft, nid)
+    if not n or not n.active or n.stock <= 0:
+        return await c.answer("Bu NFT sotilgan yoki mavjud emas", show_alert=True)
+    jc = j_cost(n.price_uzs, await get_setting("j_uzs"))
+    tc = ton_cost(n.price_uzs, await get_setting("ton_uzs"))
+    rows = []
+    if n.price_uzs > 0:
+        rows.append([InlineKeyboardButton(text=f"{fmt(n.price_uzs)} so'm bilan", callback_data=f"nft:b:uzs:{nid}")])
+    if jc > 0:
+        rows.append([InlineKeyboardButton(text=f"{fmt(jc)} J🧧 bilan", callback_data=f"nft:b:j:{nid}")])
+    if tc > 0:
+        rows.append([InlineKeyboardButton(text=f"{fmt_ton(tc)} TON bilan", callback_data=f"nft:b:ton:{nid}")])
+    if n.price_stars > 0:
+        rows.append([InlineKeyboardButton(text=f"{n.price_stars} ⭐ bilan", callback_data=f"nft:b:stars:{nid}")])
+    rows.append([InlineKeyboardButton(text="⬅️ Orqaga", callback_data="nft:list")])
+    kb = InlineKeyboardMarkup(inline_keyboard=rows)
+    cap = nft_card_text(n, jc, tc=tc)
+    if n.photo_file_id:
+        try:
+            await c.message.delete()
+        except Exception:
+            pass
+        await answer_card(c.message, n.photo_file_id, n.media, cap, kb)
     else:
-        add_bal(o["uid"], o["amount"])
-        send(o["uid"], f"❌ #{oid} rad etildi. {ton(o['amount'])} TON balansingizga qaytarildi.")
-    return "Bajarildi" if ok else "Rad etildi, pul qaytarildi"
+        await edit_or_send(c, cap, kb)
 
 
-# ---------------- Callback ----------------
-def on_callback(c):
-    uid = c["from"]["id"]
-    ensure_user(c["from"])
-    d = c.get("data", "")
-    alert = None
+class BuyError(Exception):
+    pass
+
+
+async def purchase_nft(u: User, nft_id: int, cur: str) -> dict:
+    """NFT xaridi (bot ham, Mini App ham shuni ishlatadi).
+    Admin NFT si bo'lsa — xaridorga yangi buyum yoziladi. Foydalanuvchi sotuvga qo'ygan NFT bo'lsa —
+    buyum (omborda turgan sovg'a) xaridorga o'tadi, pul esa sotuvchiga 0% komissiya bilan tushadi."""
+    cur = (cur or "").lower()
+    if cur not in ("uzs", "stars", "j", "ton"):
+        raise BuyError("Noto'g'ri valyuta")
+    stars_rate, j_rate = await get_setting("stars_uzs"), await get_setting("j_uzs")
+    ton_rate, ref_pct = await get_setting("ton_uzs"), await get_setting("ref_nft_pct")
+    seller_tg, ref_info = None, None
+    async with Session() as s:
+        n = await s.get(Nft, int(nft_id), with_for_update=True)   # bir vaqtda ikki kishi olmasligi uchun qulflanadi
+        if not n or not n.active or n.stock <= 0:
+            raise BuyError("Afsuski, bu NFT allaqachon sotilgan ❌")
+        item = None
+        if n.seller_item_id:
+            item = await s.get(UserItem, n.seller_item_id, with_for_update=True)
+            if not item or item.listing_nft_id != n.id or item.gift_status != "owned":
+                n.active = False
+                await s.commit()
+                raise BuyError("Bu NFT sotuvdan olingan ❌")
+            if item.user_id == u.id:
+                raise BuyError("Bu o'zingizning NFT ingiz")
+        if cur == "uzs":
+            price = int(n.price_uzs)
+            base = Decimal(price)
+        elif cur == "stars":
+            price = int(n.price_stars)
+            base = Decimal(price) * stars_rate
+        elif cur == "ton":
+            price = ton_cost(n.price_uzs, ton_rate)
+            base = price * ton_rate
+        else:
+            price = j_cost(n.price_uzs, j_rate)
+            base = Decimal(price) * j_rate
+        if price <= 0:
+            raise BuyError("Bu usulda sotib olib bo'lmaydi")
+        price_txt = fmt_ton(price) if cur == "ton" else fmt(price)
+        if not await change_balance(s, u.id, cur.upper(), Decimal(-price), "buy_nft", note=n.title):
+            raise BuyError("Balansda mablag' yetarli emas ❌")
+        n.stock -= 1
+        if n.stock <= 0:
+            n.active = False
+        if item:   # foydalanuvchidan foydalanuvchiga: 0% komissiya
+            seller = await s.get(User, item.user_id)
+            await change_balance(s, seller.id, cur.upper(), Decimal(price), "sell_nft", note=n.title)
+            seller_tg = seller.tg_id
+            item.user_id, item.listing_nft_id = u.id, None
+            item.paid, item.gift_status = f"{price_txt} {cur.upper()}", "owned"
+        else:
+            s.add(UserItem(user_id=u.id, nft_id=n.id, title=n.title, card_text=nft_card_text(n, price=False),
+                           photo_file_id=n.photo_file_id, media=n.media or "photo", link=n.link,
+                           paid=f"{price_txt} {cur.upper()}"))
+            ref_info = await pay_referral(s, u, base, ref_pct, "nft")
+        await s.commit()
+    return {"title": n.title, "price_txt": price_txt, "cur": cur.upper(), "link": n.link,
+            "seller_tg": seller_tg, "ref": ref_info}
+
+
+async def notify_purchase(u: User, r: dict, src: str = ""):
+    title = html.escape(r["title"])
+    if r["seller_tg"]:
+        try:
+            await bot.send_message(r["seller_tg"], f"💰 <b>{title}</b> sotildi!\n+{r['price_txt']} {r['cur']} balansingizga tushdi "
+                                                   "(komissiya 0%).")
+        except Exception:
+            pass
+        text = (f"🔁 Foydalanuvchilar o'rtasida NFT sotildi{src}: <b>{title}</b>\nXaridor: {u.tg_id} @{u.username or '-'}\n"
+                f"Sotuvchi: {r['seller_tg']}\nTo'lov: {r['price_txt']} {r['cur']} (sotuvchiga to'liq o'tdi)")
+    else:
+        text = (f"🎁 NFT sotildi{src}: <b>{title}</b>\nXaridor: {u.tg_id} @{u.username or '-'} {u.phone}\n"
+                f"To'lov: {r['price_txt']} {r['cur']}\n"
+                f"🔗 Sovg'a silkasi: {html.escape(r['link']) if r['link'] else '—'}\n"
+                "Xaridor «Chiqarib olish» ni bossa, qayerga yuborish so'rovi alohida keladi.")
+    for a in await admin_ids():
+        try:
+            await bot.send_message(a, text)
+        except Exception:
+            pass
+    if r["ref"]:
+        try:
+            await bot.send_message(r["ref"][0], f"💰 Do'stlaringizdan biri NFT xarid qildi: sizga +{fmt(r['ref'][1])} so'm referal foyda.")
+        except Exception:
+            pass
+
+
+@router.callback_query(F.data.startswith("nft:b:"))
+async def nft_buy(c: CallbackQuery):
+    u = await guard(c)
+    if not u:
+        return
+    _, _, cur, nid = c.data.split(":")
     try:
-        res = handle_cb(uid, d, c["from"])
-        alert = res if isinstance(res, str) else None
+        r = await purchase_nft(u, int(nid), cur)
+    except BuyError as e:
+        return await c.answer(str(e), show_alert=True)
+    await c.answer("✅ Sotib olindi!", show_alert=True)
+    try:
+        await c.message.edit_reply_markup(reply_markup=None)
     except Exception:
-        traceback.print_exc()
-    finally:
-        api("answerCallbackQuery", callback_query_id=c["id"], text=alert, show_alert=bool(alert))
+        pass
+    await notify_purchase(u, r)
+    await c.message.answer("✅ Xarid qilindi! NFT «📦 Mening buyumlarim» bo'limida — u yerdan chiqarib olishingiz "
+                           "yoki qayta sotuvga qo'yishingiz mumkin.", reply_markup=back_kb())
 
 
-def handle_cb(uid, d, frm):
-    key, _, arg = d.partition(":")
-    st = state.get(uid)
-    if key == "st":
-        if arg == "x":
-            state[uid] = {"step": "st_amount"}
-            return send(uid, "Nechta Stars? (50 – 100 000):") and None
-        return ask_recipient(uid, {"kind": "stars", "qty": int(arg)}) and None
-    if key == "pr":
-        return ask_recipient(uid, {"kind": "premium", "months": int(arg)}) and None
-    if key == "me":
-        if not st or st.get("step") != "recipient":
-            return "Qaytadan boshlang"
-        if st["kind"] == "stars" and not frm.get("username"):
-            return "Stars uchun profilingizga username qo'ying"
-        st.update(to=frm.get("username"), to_id=uid)
-        ask_confirm(uid, st)
-        return None
-    if key == "buy":
-        if not st or st.get("step") != "confirm":
-            return "Muddati o'tgan, qaytadan boshlang"
-        state.pop(uid, None)
-        return finalize(uid, st)
-    if key == "cancel":
-        state.pop(uid, None)
-        send(uid, "Bekor qilindi.", MAIN)
-        return None
-    if key == "nft":
-        return nft_card(uid, int(arg))
-    if key == "sell":
-        state[uid] = {"step": "sell_price", "nft": int(arg)}
-        send(uid, "💰 Narxni TON da yozing (cheklov yo'q, komissiya 0%):")
-        return None
-    if key == "unl":
-        q("UPDATE nfts SET status='held', price=NULL WHERE id=? AND owner=? AND status='listed'", (int(arg), uid))
-        send(uid, "✅ Sotuvdan olindi.")
-        return None
-    if key == "wdn":
-        if not S("biz_conn"):
-            return "Chiqarish vaqtincha ishlamayapti"
-        state[uid] = {"step": "nft_to", "kind": "nftwd", "nft": int(arg)}
-        send(uid, "Kimga yuborilsin? Username yozing yoki tugmani bosing:",
-             ikb([[("👤 O'zimga", f"wdme:{arg}")]]))
-        return None
-    if key == "wdme":
-        ask_nft_confirm(uid, {"kind": "nftwd", "nft": int(arg), "to": frm.get("username"), "to_id": uid})
-        return None
-    if key == "nftok":
-        if not st or st.get("step") != "nft_confirm":
-            return "Muddati o'tgan, qaytadan boshlang"
-        state.pop(uid, None)
-        return nft_withdraw(uid, st)
-    if key == "mk":
-        n = one("SELECT * FROM nfts WHERE id=? AND status='listed'", (int(arg),))
-        if not n:
-            return "Bu NFT sotilgan"
-        send(uid, f"🎁 <b>{esc(n['title'])} #{n['num']}</b>\nhttps://t.me/nft/{n['slug']}\n\n"
-                  f"Narxi: <b>{ton(n['price'])} TON</b>\nBalansingiz: {ton(bal(uid))} TON",
-             ikb([[("🛒 Sotib olish", f"buyn:{arg}")]]))
-        return None
-    if key == "buyn":
-        return buy_nft(uid, int(arg))
-    if key in ("ao", "an") and uid in ADMIN_IDS:
-        return admin_order(uid, int(arg), key == "ao")
-    return None
-
-
-# ---------------- Xabar ----------------
-WELCOME = ("👋 Xush kelibsiz!\n\n"
-           "⭐ Stars va 👑 Premium sotib oling\n🎁 NFT larni xavfsiz saqlang, soting va sotib oling\n"
-           "➕ To'ldirish — 0% komissiya\n\nMenyudan tanlang 👇")
-
-
-def on_message(m):
-    if m["chat"]["type"] != "private" or "from" not in m:
+# ---------------------------------------------------------------- Sotib olish
+@router.callback_query(F.data == "m:buy")
+async def m_buy(c: CallbackQuery):
+    if not await guard(c):
         return
-    u = m["from"]
-    uid = u["id"]
-    ensure_user(u)
-    text = (m.get("text") or "").strip()
-    if text.startswith("/start"):
-        state.pop(uid, None)
-        return send(uid, WELCOME, MAIN)
-    if uid in ADMIN_IDS and text.startswith("/") and admin_cmd(uid, text):
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⭐ Telegram Stars / Premium", callback_data="m:stars")],
+        [InlineKeyboardButton(text="🌟 Ichki Stars balansi", callback_data="buy:stars")],
+        [InlineKeyboardButton(text="🎁 NFT sotib olish", callback_data="nft:list")],
+        [InlineKeyboardButton(text="🎮 PUBG UC", callback_data="m:uc")],
+        [InlineKeyboardButton(text="⬅️ Orqaga", callback_data="m:main")]])
+    await c.message.edit_text("🛒 Nimani sotib olmoqchisiz?", reply_markup=kb)
+
+
+@router.callback_query(F.data.in_({"buy:stars", "buy:uc"}))
+async def buy_ask(c: CallbackQuery, state: FSMContext):
+    if not await guard(c):
         return
-    if text in MENU:
-        state.pop(uid, None)
-        return MENU[text](uid)
-    st = state.get(uid)
-    if st:
-        return on_state(uid, st, text)
-    send(uid, "Menyudan tanlang 👇", MAIN)
+    kind = c.data.split(":")[1]
+    rate = await get_setting("stars_uzs" if kind == "stars" else "uc_uzs")
+    await state.set_state(S.buy_amount)
+    await state.update_data(kind=kind)
+    await c.message.edit_text(f"Nechta {'Stars' if kind == 'stars' else 'UC'} kerak? (1 ta = {fmt(rate)} so'm, "
+                              f"so'm balansingizdan yechiladi)", reply_markup=back_kb("m:buy"))
 
 
-def on_business(bc):
-    uid = bc["user"]["id"]
-    if uid not in ADMIN_IDS and uid != GIFT_ACCOUNT_ID:
-        return
-    if bc.get("is_enabled"):
-        setS("biz_conn", bc["id"])
-        setS("gift_username", bc["user"].get("username", ""))
-        setS("gifts_init", "")
-        rights = bc.get("rights") or {}
-        warn = ""
-        if not rights.get("can_view_gifts_and_stars") or not rights.get("can_transfer_and_upgrade_gifts"):
-            warn = "\n⚠️ «Sovg'alarni ko'rish» va «Sovg'alarni o'tkazish» ruxsatlarini yoqing!"
-        to_admins("✅ Business akkaunt ulandi. NFT qabul qilish ishlayapti." + warn)
-    else:
-        setS("biz_conn", "")
-        to_admins("⚠️ Business akkaunt uzildi. NFT qabul qilish to'xtadi.")
-
-
-# ---------------- Fon jarayonlari ----------------
-def register_gift(g, first_run):
-    ogid = g["owned_gift_id"]
-    if one("SELECT 1 FROM nfts WHERE ogid=?", (ogid,)):
-        return
-    gift = g.get("gift") or {}
-    slug = gift.get("name", "")
-    title = gift.get("base_name") or slug
-    number = gift.get("number", 0)
-    sender = g.get("sender_user") or {}
-    owner = 0 if first_run else sender.get("id", 0)
-    status = "system" if first_run else "held"   # akkauntdagi eski NFTlar hech kimga berilmaydi
-    if owner:
-        ensure_user(sender)
-    q("INSERT OR IGNORE INTO nfts(ogid,owner,title,slug,num,status,tstars,added) VALUES(?,?,?,?,?,?,?,?)",
-      (ogid, owner, title, slug, number, status, g.get("transfer_star_count", 0), int(time.time())))
-    if first_run:
-        return
-    if owner:
-        send(owner, f"✅ NFT qabul qilindi: <b>{esc(title)} #{number}</b>\n«🖼 Mening NFTlarim» da ko'ring.")
-    else:
-        nid = one("SELECT id FROM nfts WHERE ogid=?", (ogid,))["id"]
-        to_admins(f"⚠️ Yuboruvchisi yashirin NFT keldi: {esc(title)} #{number}\n"
-                  f"Biriktirish: <code>/assign {nid} USER_ID</code>")
-
-
-def gift_watcher():
-    while True:
-        try:
-            bc = S("biz_conn")
-            if bc:
-                first = not S("gifts_init")
-                offset, ok = None, True
-                while True:
-                    r = api("getBusinessAccountGifts", business_connection_id=bc, limit=100, offset=offset)
-                    if not r.get("ok"):
-                        ok = False
-                        break
-                    res = r["result"]
-                    for g in res.get("gifts", []):
-                        if g.get("type") == "unique":
-                            register_gift(g, first)
-                    offset = res.get("next_offset")
-                    if not offset:
-                        break
-                if first and ok:
-                    setS("gifts_init", "1")
-        except Exception:
-            traceback.print_exc()
-        time.sleep(30)
-
-
-def ton_watcher():
-    while True:
-        try:
-            if not TON_WALLET.startswith("BU_YERGA"):
-                first = not S("ton_init")
-                hdr = {"X-API-Key": TONCENTER_KEY} if TONCENTER_KEY else {}
-                r = requests.get("https://toncenter.com/api/v2/getTransactions",
-                                 params={"address": TON_WALLET, "limit": 50}, headers=hdr, timeout=30).json()
-                if r.get("ok"):
-                    for tx in r.get("result", []):
-                        im = tx.get("in_msg") or {}
-                        val = int(im.get("value") or 0)
-                        memo = (im.get("message") or "").strip()
-                        h = tx["transaction_id"]["hash"]
-                        if val <= 0 or not im.get("source") or not memo.isdigit():
-                            continue
-                        uid = int(memo)
-                        if not one("SELECT 1 FROM users WHERE id=?", (uid,)):
-                            continue
-                        if q("INSERT OR IGNORE INTO deposits VALUES(?,?,?,?)",
-                             (h, uid, val, int(time.time()))).rowcount == 1 and not first:
-                            add_bal(uid, val)   # 0% komissiya
-                            send(uid, f"✅ +{ton(val)} TON balansingizga tushdi!")
-                    if first:
-                        setS("ton_init", "1")
-        except Exception:
-            traceback.print_exc()
-        time.sleep(20)
-
-
-# ---------------- Asosiy sikl ----------------
-def main():
-    me = api("getMe")
-    if not me.get("ok"):
-        print("❌ BOT_TOKEN noto'g'ri! bot.py ichida tokenni tekshiring.")
-        return
-    api("deleteWebhook")
-    print("✅ Bot ishga tushdi: @" + me["result"]["username"])
-    threading.Thread(target=ton_watcher, daemon=True).start()
-    threading.Thread(target=gift_watcher, daemon=True).start()
-    offset = 0
-    while True:
-        r = api("getUpdates", offset=offset, timeout=50,
-                allowed_updates=["message", "callback_query", "business_connection"])
-        if not r.get("ok"):
-            time.sleep(3)
-            continue
-        for up in r["result"]:
-            offset = up["update_id"] + 1
-            try:
-                if "message" in up:
-                    on_message(up["message"])
-                elif "callback_query" in up:
-                    on_callback(up["callback_query"])
-                elif "business_connection" in up:
-                    on_business(up["business_connection"])
-            except Exception:
-                traceback.print_exc()
-
-
-if __name__ == "__main__":
+@router.message(S.buy_amount)
+async def buy_do(m: Message, state: FSMContext):
+    d = await state.get_data()
     try:
-        main()
-    except KeyboardInterrupt:
-        print("Bot to'xtatildi.")
+        qty = int(m.text)
+        assert qty > 0
+    except Exception:
+        return await m.answer("Butun musbat son kiriting.")
+    kind = d["kind"]
+    rate = await get_setting("stars_uzs" if kind == "stars" else "uc_uzs")
+    cost = int(rate * qty)
+    u = await get_user(m.from_user.id)
+    async with Session() as s:
+        if not await change_balance(s, u.id, "UZS", Decimal(-cost), f"buy_{kind}", note=f"{qty} {kind}"):
+            return await m.answer("So'm balansingiz yetarli emas ❌")
+        await change_balance(s, u.id, kind.upper(), Decimal(qty), f"buy_{kind}")
+        await s.commit()
+    await state.clear()
+    await m.answer(f"✅ {qty} {kind.upper()} hisobingizga qo'shildi ({fmt(cost)} so'm).")
+    await show_main(m, m.from_user.id)
+
+
+# ---------------------------------------------------------------- Kurslar (almashtirish bo'limi features.py da)
+async def rate_uzs(cur: str) -> Decimal:
+    """1 birlik valyuta necha so'm (admin qo'lda belgilaydi)."""
+    return {"UZS": Decimal(1), "J": await get_setting("j_uzs"),
+            "TON": await get_setting("ton_uzs"), "STARS": await get_setting("stars_uzs")}[cur]
+
+
+# ---------------------------------------------------------------- To'ldirish
+@router.callback_query(F.data == "m:topup")
+async def m_topup(c: CallbackQuery):
+    if not await guard(c):
+        return
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="💳 Karta (0%)", callback_data="tp:card")],
+        [InlineKeyboardButton(text="⭐ Telegram Stars (0%)", callback_data="tp:stars")],
+        [InlineKeyboardButton(text="🪙 TON / Gram (0%)", callback_data="tp:ton")],
+        [InlineKeyboardButton(text="🎁 NFT qo'shish (0%)", callback_data="m:nftadd")],
+        [InlineKeyboardButton(text="⬅️ Orqaga", callback_data="m:main")]])
+    await edit_or_send(c, "💳 To'ldirish usulini tanlang — <b>hech qanday komissiya yo'q</b>:", kb)
+
+
+@router.callback_query(F.data.startswith("tp:"))
+async def tp_method(c: CallbackQuery, state: FSMContext):
+    if not await guard(c):
+        return
+    method = c.data.split(":")[1]
+    await state.update_data(method=method)
+    if method == "card":
+        await state.set_state(S.topup_amount)
+        return await c.message.edit_text(
+            f"Karta: <code>{config.CARD_NUMBER}</code>\nEgasi: {config.CARD_OWNER}\n\n"
+            f"Necha so'm o'tkazmoqchisiz? (minimal {fmt(await get_setting('topup_min'))} so'm, komissiya 0%)", reply_markup=back_kb("m:topup"))
+    if method == "stars":
+        await state.set_state(S.topup_amount)
+        return await c.message.edit_text("Necha ⭐ Stars bilan to'ldirasiz? (kamida 1)", reply_markup=back_kb("m:topup"))
+    if method == "ton":
+        await state.set_state(S.topup_amount)
+        return await c.message.edit_text("Necha TON yuborasiz?", reply_markup=back_kb("m:topup"))
+
+
+@router.message(S.topup_amount)
+async def tp_amount(m: Message, state: FSMContext):
+    d = await state.get_data()
+    method = d["method"]
+    try:
+        amt = Decimal(m.text.replace(",", ".").replace(" ", ""))
+        assert amt > 0
+    except (InvalidOperation, AssertionError):
+        return await m.answer("To'g'ri son kiriting.")
+    if method == "card":
+        min_amt = await get_setting("topup_min")
+        if amt < min_amt:
+            return await m.answer(f"❌ Minimal miqdor: {fmt(min_amt)} so'm. Kattaroq summa kiriting.")
+        await state.update_data(amount=str(int(amt)))
+        await state.set_state(S.topup_receipt)
+        return await m.answer("O'tkazma qiling va chek (skrinshot/fayl) ni shu yerga yuboring "
+                              "yoki Mini App orqali yuklang.")
+    if method == "stars":
+        n = int(amt)
+        await state.clear()
+        return await m.answer_invoice("Hisobni to'ldirish", f"{n} Stars", f"topup_stars:{n}", "XTR",
+                                      [LabeledPrice(label="Stars", amount=n)], provider_token="")
+    if method == "ton":
+        await state.clear()
+        memo = f"U{m.from_user.id}"
+        return await m.answer(
+            f"Manzil: <code>{config.TON_WALLET}</code>\nIzoh (MEMO): <code>{memo}</code>\nMiqdor: {amt} TON\n\n"
+            "Izohni albatta yozing! To'lov tushgach balans avtomatik oshadi "
+            "(TON tekshiruvi sozlangan bo'lsa, aks holda admin tasdiqlaydi).")
+
+
+@router.message(S.topup_receipt, F.content_type.in_({ContentType.PHOTO, ContentType.DOCUMENT}))
+async def tp_receipt(m: Message, state: FSMContext):
+    d = await state.get_data()
+    fid = m.photo[-1].file_id if m.photo else m.document.file_id
+    await create_card_topup(m.from_user.id, Decimal(d["amount"]), fid)
+    await state.clear()
+    await m.answer("✅ Chek adminga yuborildi. Tasdiqlanishini kuting.")
+
+
+async def create_card_topup(tg_id: int, amount: Decimal, file_id: str):
+    """Bot ham, Mini App ham shu funksiyani ishlatadi."""
+    u = await get_user(tg_id)
+    fee = Decimal(0)   # to'ldirish komissiyasiz
+    async with Session() as s:
+        r = Request(user_id=u.id, kind="topup", method="card", currency="UZS",
+                    amount=amount, fee=fee, receipt_file_id=file_id)
+        s.add(r)
+        await s.commit()
+    kb = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✅ Ha, tushgan", callback_data=f"ad:ok:{r.id}"),
+        InlineKeyboardButton(text="❌ Yo'q", callback_data=f"ad:no:{r.id}")]])
+    cap = (f"💳 <b>To'ldirish #{r.id}</b>\n👤 {u.tg_id} @{u.username} {u.phone}\n"
+           f"Summa: {fmt(amount)} so'm | komissiya: {fmt(fee)}\nKartangiz tarixini tekshiring.")
+    for a in await admin_ids():
+        try:
+            await bot.send_photo(a, file_id, caption=cap, reply_markup=kb)
+        except Exception:
+            await bot.send_document(a, file_id, caption=cap, reply_markup=kb)
+
+
+@router.pre_checkout_query()
+async def pre_checkout(q: PreCheckoutQuery):
+    await q.answer(ok=True)
+
+
+@router.message(F.successful_payment)
+async def paid(m: Message):
+    n = int(m.successful_payment.invoice_payload.split(":")[1])
+    u = await get_user(m.from_user.id)
+    async with Session() as s:
+        await change_balance(s, u.id, "STARS", Decimal(n), "topup", note="Telegram Stars (0%)")
+        await s.commit()
+    await m.answer(f"✅ {n} ⭐ hisobingizga qo'shildi.")
+
+
+# ---------------------------------------------------------------- Yechib olish
+WD = {"card": "💳 Kartaga", "phone": "📱 Telefon raqamga"}   # pul yechish (admin tasdiqlaydi)
+
+
+@router.callback_query(F.data == "m:withdraw")
+async def m_wd(c: CallbackQuery):
+    if not await guard(c):
+        return
+    fee = await get_setting("nft_wd_fee_ton")
+    rows = [[InlineKeyboardButton(text=t, callback_data=f"wd:{k}")] for k, t in WD.items()]
+    rows.append([InlineKeyboardButton(text="⭐ Stars / 💎 Premium yuborish", callback_data="m:stars")])
+    rows.append([InlineKeyboardButton(text=f"🎁 NFT chiqarib olish ({fmt_ton(fee)} TON)", callback_data="m:items")])
+    rows.append([InlineKeyboardButton(text="⬅️ Orqaga", callback_data="m:main")])
+    await edit_or_send(c, "💸 <b>Yechib olish</b>\n\n💳 Karta / 📱 telefon — admin tasdig'idan keyin.\n"
+                          "⭐ Stars va 💎 Premium — o'zingizga yoki do'stingizga.\n"
+                          f"🎁 NFT — «Mening buyumlarim» dan, har bir NFT uchun {fmt_ton(fee)} TON.",
+                       InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("wd:"))
+async def wd_method(c: CallbackQuery, state: FSMContext):
+    if not await guard(c):
+        return
+    method = c.data.split(":")[1]
+    if method not in WD:
+        return await c.answer("Bu usul o'chirilgan", show_alert=True)
+    await state.update_data(method=method)
+    await state.set_state(S.withdraw_amount)
+    hints = {
+        "card": f"Summa (so'm). Minimal: {fmt(await get_setting('min_withdraw_card'))}. Komissiya {await get_setting('withdraw_card_fee')}%",
+        "phone": f"Summa (so'm). Minimal: {fmt(await get_setting('min_withdraw_phone'))}. Komissiya {await get_setting('withdraw_phone_fee')}%",
+    }
+    await c.message.edit_text(hints[method], reply_markup=back_kb("m:withdraw"))
+
+
+@router.message(S.withdraw_amount)
+async def wd_amount(m: Message, state: FSMContext):
+    try:
+        amt = Decimal(m.text.replace(",", ".").replace(" ", ""))
+        assert amt > 0
+    except (InvalidOperation, AssertionError):
+        return await m.answer("To'g'ri son kiriting.")
+    method = (await state.get_data()).get("method")
+    if method not in WD:
+        await state.clear()
+        return await m.answer("Bu usul o'chirilgan.")
+    mins = {"phone": "min_withdraw_phone", "card": "min_withdraw_card"}
+    if method in mins and amt < await get_setting(mins[method]):
+        return await m.answer(f"Minimal miqdor: {await get_setting(mins[method])}")
+    cur = "UZS"
+    feekey = {"card": "withdraw_card_fee", "phone": "withdraw_phone_fee"}.get(method)
+    fee = (amt * await get_setting(feekey) / 100).quantize(Decimal(1)) if feekey else Decimal(0)
+    u = await get_user(m.from_user.id)
+    if Decimal(getattr(u, cur.lower())) < amt + fee:   # balans tekshiruvi
+        return await m.answer(f"❌ Balans yetarli emas. Kerak: {fmt(amt + fee)} {cur}")
+    await state.update_data(amount=str(amt), fee=str(fee), cur=cur)
+    await state.set_state(S.withdraw_details)
+    ask = {"card": "Karta raqamingiz:", "phone": "Telefon raqamingiz:"}[method]
+    await m.answer(f"Komissiya: {fmt(fee)} {cur}\n{ask}")
+
+
+@router.message(S.withdraw_details)
+async def wd_details(m: Message, state: FSMContext):
+    d = await state.get_data()
+    amt, fee, cur = Decimal(d["amount"]), Decimal(d["fee"]), d["cur"]
+    u = await get_user(m.from_user.id)
+    async with Session() as s:
+        # mablag' so'rov paytida ushlab qo'yiladi; rad etilsa qaytariladi
+        if not await change_balance(s, u.id, cur, -(amt + fee), "withdraw", fee=fee, note=f"hold:{d['method']}"):
+            return await m.answer("❌ Balans yetarli emas.")
+        r = Request(user_id=u.id, kind="withdraw", method=d["method"], currency=cur,
+                    amount=amt, fee=fee, details=m.text)
+        s.add(r)
+        await s.commit()
+    await state.clear()
+    kb = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✅ Tasdiqlash", callback_data=f"ad:ok:{r.id}"),
+        InlineKeyboardButton(text="❌ Rad etish", callback_data=f"ad:no:{r.id}")]])
+    for a in await admin_ids():
+        try:
+            await bot.send_message(a, f"💸 <b>Yechish #{r.id}</b>\n👤 {u.tg_id} @{u.username} {u.phone}\n"
+                                      f"Tur: {WD.get(d['method'], d['method'])}\nMiqdor: {fmt(amt)} {cur} (komissiya {fmt(fee)})\n"
+                                      f"Rekvizit: {html.escape(m.text or '')}", reply_markup=kb)
+        except Exception:
+            log.exception("admin ga yechish so'rovi yuborilmadi")
+    await m.answer("✅ So'rov adminga yuborildi.")
+
+
+# ---------------------------------------------------------------- Tarix
+KINDS = {"topup": "To'ldirish", "withdraw": "Yechish", "buy_nft": "NFT xarid", "buy_stars": "Stars xarid",
+         "buy_uc": "UC xarid", "convert": "Almashtirish", "refund": "Qaytarildi", "admin": "Admin o'zgartirdi",
+         "uc_order": "UC buyurtma", "ref": "Referal foyda", "bonus": "Bonus",
+         "topup_rejected": "To'ldirish bekor qilindi", "sell_nft": "NFT sotildi", "nft_fee": "NFT chiqarish komissiyasi",
+         "shop": "Stars / Premium xarid"}
+
+
+def fmt_tx(t) -> str:
+    amt = fmt_ton(t.amount) if t.currency == "TON" else fmt(t.amount)
+    sign = "✖ " if t.kind == "topup_rejected" else ("+" if Decimal(t.amount) > 0 else "")
+    return f"{t.created_at:%d.%m %H:%M} · {KINDS.get(t.kind, t.kind)}: {sign}{amt} {t.currency}"
+
+
+@router.callback_query(F.data == "m:history")
+async def m_hist(c: CallbackQuery):
+    u = await guard(c)
+    if not u:
+        return
+    async with Session() as s:
+        rows = (await s.execute(select(Transaction).where(Transaction.user_id == u.id)
+                                .order_by(Transaction.id.desc()).limit(15))).scalars().all()
+    if not rows:
+        txt = "📜 So'nggi amallar:\n\nBo'sh"
+    else:
+        txt = "📜 So'nggi amallar:\n\n" + "\n".join(fmt_tx(t) for t in rows)
+    await c.message.edit_text(txt, reply_markup=back_kb())
+
+
+# ---------------------------------------------------------------- Admin
+@router.callback_query(F.data.startswith("ad:"))
+async def admin_decide(c: CallbackQuery):
+    if not await is_admin(c.from_user):
+        return await c.answer("Ruxsat yo'q", show_alert=True)
+    _, act, rid = c.data.split(":")
+    ref_pct = await get_setting("ref_topup_pct")
+    ref_info = None
+    async with Session() as s:
+        r = await s.get(Request, int(rid), with_for_update=True)
+        if not r:
+            return await c.answer("So'rov topilmadi", show_alert=True)
+        if r.status != "pending":
+            return await c.answer("Allaqachon ko'rib chiqilgan", show_alert=True)
+        u = await s.get(User, r.user_id)
+        if act == "ok":
+            r.status = "approved"
+            if r.kind == "topup":  # komissiya ayriladi, qolgani balansga
+                await change_balance(s, u.id, r.currency, r.amount - r.fee, "topup", fee=r.fee, note=f"{r.method} #{r.id}")
+                if r.method == "card":
+                    ref_info = await pay_referral(s, u, Decimal(r.amount), ref_pct, "topup")
+            msg = "✅ So'rovingiz tasdiqlandi."
+            if r.kind == "shop":
+                msg = "✅ Stars / Premium buyurtmangiz bajarildi!"
+            if r.kind == "uc_order":
+                msg = "✅ UC buyurtmangiz bajarildi! PUBG hisobingizni tekshiring."
+        else:
+            r.status = "rejected"
+            if r.kind == "topup":  # balans o'zgarmaydi, lekin tarixda "bekor qilindi" deb ko'rinadi
+                s.add(Transaction(user_id=u.id, kind="topup_rejected", currency=r.currency,
+                                  amount=r.amount, note=f"{r.method} #{r.id}"))
+            if r.kind == "withdraw":  # ushlab turilgan mablag' qaytariladi
+                await change_balance(s, u.id, r.currency, r.amount + r.fee, "refund", note=f"rad #{r.id}")
+            if r.kind == "uc_order":
+                await change_balance(s, u.id, "UZS", Decimal(r.amount), "refund", note=f"UC rad #{r.id}")
+            if r.kind == "shop":   # Stars / Premium buyurtmasi bekor — to'lov qaytariladi
+                await change_balance(s, u.id, r.currency, Decimal(r.amount), "refund", note=f"Stars/Premium rad #{r.id}")
+            msg = "❌ So'rovingiz rad etildi (pul tushmagan yoki ma'lumot noto'g'ri)."
+            if r.kind == "shop":
+                msg = "❌ Stars / Premium buyurtmasi bekor qilindi, to'lov balansingizga qaytarildi."
+            if r.kind == "uc_order":
+                msg = "❌ UC buyurtma bekor qilindi, mablag' balansingizga qaytarildi."
+        await s.commit()
+    try:
+        await bot.send_message(u.tg_id, f"#{r.id}: {msg}")
+    except Exception:
+        pass
+    if ref_info:
+        try:
+            await bot.send_message(ref_info[0], f"💰 Do'stlaringizdan biri hisobini to'ldirdi: sizga +{fmt(ref_info[1])} so'm referal foyda.")
+        except Exception:
+            pass
+    try:
+        await c.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
+    await c.answer("Bajarildi")
+
+
+@router.message(Command("set"))
+async def cmd_set(m: Message):
+    """/set stars_uzs 230  — kurs va komissiyalarni qo'lda o'zgartirish."""
+    if not await is_admin(m.from_user):
+        return
+    p = m.text.split()
+    if len(p) != 3:
+        return await m.answer("Format: /set kalit qiymat\nKalitlar: stars_uzs ton_uzs uc_uzs withdraw_card_fee "
+                              "withdraw_phone_fee star_ton prem3_ton prem6_ton prem12_ton nft_wd_fee_ton")
+    await set_setting(p[1], p[2])
+    await m.answer("✅ Saqlandi.")
+
+
+@router.message(Command("addnft"))
+async def cmd_addnft(m: Message):
+    """Rasmga caption yozing: /addnft Nomi | narx_som | narx_stars"""
+    if not await is_admin(m.from_user):
+        return
+    text = (m.caption or m.text or "").replace("/addnft", "").strip()
+    try:
+        title, p_uzs, p_st = [x.strip() for x in text.split("|")]
+        async with Session() as s:
+            s.add(Nft(title=title, price_uzs=int(p_uzs), price_stars=int(p_st),
+                      photo_file_id=m.photo[-1].file_id if m.photo else None))
+            await s.commit()
+        await m.answer("✅ NFT qo'shildi.")
+    except Exception:
+        await m.answer("Format: rasm yuboring, caption: /addnft Nomi | narx_so'm | narx_stars")
+
+
+@router.message(F.photo, F.caption.startswith("/addnft"))
+async def cmd_addnft_photo(m: Message):
+    await cmd_addnft(m)
+
+
+@router.message(Command("user"))
+async def cmd_user(m: Message):
+    """/user <tg_id> — foydalanuvchi va uning tarixi."""
+    if not await is_admin(m.from_user):
+        return
+    try:
+        u = await get_user(int(m.text.split()[1]))
+    except Exception:
+        return await m.answer("Format: /user tg_id")
+    if not u:
+        return await m.answer("Topilmadi")
+    async with Session() as s:
+        tx = (await s.execute(select(Transaction).where(Transaction.user_id == u.id)
+                              .order_by(Transaction.id.desc()).limit(20))).scalars().all()
+    h = "\n".join(f"{t.created_at:%d.%m %H:%M} {t.kind} {t.amount:+.4f} {t.currency}" for t in tx)
+    await m.answer(f"👤 {u.tg_id} @{u.username} {u.phone}\n{await header(u)}\nBlok: {u.banned}\n<code>{h}</code>")
+
+
+@router.message(Command("ban"))
+async def cmd_ban(m: Message):
+    if not await is_admin(m.from_user):
+        return
+    async with Session() as s:
+        u = (await s.execute(select(User).where(User.tg_id == int(m.text.split()[1])))).scalar_one()
+        u.banned = not u.banned
+        await s.commit()
+    await m.answer(f"Blok holati: {u.banned}")
+
+
+@router.message(Command("credit"))
+async def cmd_credit(m: Message):
+    """/credit <tg_id> <UZS|STARS|TON|UC> <miqdor> — qo'lda balans qo'shish (NFT/TON uchun)."""
+    if not await is_admin(m.from_user):
+        return
+    try:
+        _, tid, cur, amt = m.text.split()
+        u = await get_user(int(tid))
+        async with Session() as s:
+            await change_balance(s, u.id, cur.upper(), Decimal(amt), "topup", note="admin qo'lda")
+            await s.commit()
+        await bot.send_message(u.tg_id, f"✅ Hisobingiz {amt} {cur.upper()} ga to'ldirildi.")
+        await m.answer("✅")
+    except Exception as e:
+        await m.answer(f"Format: /credit tg_id UZS|STARS|TON|UC miqdor\n{e}")
+
+
+@router.message(Command("stats"))
+async def cmd_stats(m: Message):
+    if not await is_admin(m.from_user):
+        return
+    async with Session() as s:
+        users = len((await s.execute(select(User))).scalars().all())
+        pend = len((await s.execute(select(Request).where(Request.status == "pending"))).scalars().all())
+    await m.answer(f"👥 Foydalanuvchilar: {users}\n⏳ Kutayotgan so'rovlar: {pend}")

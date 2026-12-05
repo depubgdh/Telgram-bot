@@ -1,23 +1,46 @@
-# Telegram bot + Mini App + Admin
+# NFT bozori — Telegram bot + Mini App (Termux)
 
-## Ishga tushirish
-1. Cloud baza oching (Supabase yoki Neon, bepul) va `DATABASE_URL` ni oling: `postgresql+asyncpg://...`
-2. `.env.example` ni `.env` ga nusxalang va to'ldiring.
-3. `pip install -r requirements.txt`
-4. `python -m app.main` (bot + Mini App bitta jarayonda).
-5. Mini App uchun HTTPS kerak: Render / Railway / VPS ga joylang, `https://api.render.com/deploy/srv-dbhqbqqjnfac73alkie0?key=ewiC0JmdZbE` ga manzilni yozing,
-   BotFather → `/mybots` → Bot Settings → Menu Button yoki Mini App ga shu manzilni ulang.
-6. Bot kanalda **admin** bo'lishi kerak (obunani tekshirish uchun).
+## Termux'da ishga tushirish
+1. Play Market'dagi eski Termux emas, **F-Droid** dagi Termux'ni o'rnating.
+2. Papkani telefonga ko'chiring (masalan zip'ni Download ga yuklab):
+   ```
+   termux-setup-storage
+   cd ~ && unzip ~/storage/downloads/Telgram-bot-termux.zip && cd Telgram-bot
+   ```
+3. Bir marta o'rnatish: `bash install.sh` (5–15 daqiqa).
+4. Sozlash: `nano .env` → `BOT_TOKEN`, `CARD_NUMBER`, `CARD_OWNER`, `TON_WALLET` ni yozing (Ctrl+O, Enter, Ctrl+X).
+5. Ishga tushirish: `./start.sh`
+   - Bot va Mini App birga ishlaydi. Mini App uchun Cloudflare tunnel avtomatik ochiladi va botdagi
+     «📱 Open App» tugmasi yangi manzilga o'zi ulanadi.
+   - Telefon uxlab qolmasligi uchun: Sozlamalar → Ilovalar → Termux → Batareya → «Cheklovsiz».
+   - Ma'lumotlar telefondagi `bot.db` faylida saqlanadi — uni o'chirmang.
 
-## Admin buyruqlari (faqat ADMIN_IDS)
-- Kelgan so'rovlar (chek / yechish) ostidagi ✅ / ❌ tugmalari bilan tasdiqlanadi
-- `/set stars_uzs 230` — kurs va komissiyalarni qo'lda belgilash (onlayn kurs ishlatilmaydi)
-- Rasm yuboring, caption: `/addnft Nomi | narx_so'm | narx_stars` — NFT qo'shish
-- `/user <tg_id>` — foydalanuvchi va tarixi · `/ban <tg_id>` · `/credit <tg_id> UZS 50000` · `/stats`
+## Yangi imkoniyatlar
+- **To'ldirish — 0% komissiya** (karta, Stars, TON).
+- **Yechib olish**: karta va telefon (admin tasdiqlaydi). PUBG UC yechish olib tashlandi.
+- **⭐ Stars va 💎 Premium** (Portals kabi): o'ziga yoki @username ga; to'lov TON, so'm yoki ⭐ balans.
+  Premium — oluvchi botga kirgan bo'lsa, botning Stars balansidan avtomatik; qolgan buyurtmalar adminga
+  keladi (✅ bajarildi / ❌ rad — pul qaytadi). Narxlar: Admin panel → Kurs va komissiyalar.
+- **NFT ombori**: foydalanuvchi NFT ni ombor akkauntiga yuboradi → bot 30 soniyada topib, uning
+  «Buyumlar» bo'limiga qo'shadi. NFT yo'qolmaydi.
+- **NFT sotish — cheklovsiz, 0%**: ariza shart emas. Buyum → «Sotuvga qo'yish» → narx. Sotilganda pul
+  darhol sotuvchiga tushadi, NFT xaridorga o'tadi.
+- **NFT chiqarib olish — 0.45 TON** (TON yetmasa — so'mdagi ekvivalenti). Ombordagi NFT bot tomonidan
+  avtomatik o'tkaziladi; bo'lmasa adminga so'rov keladi (✅ yuborildi / ❌ bekor — komissiya qaytadi).
 
-## Hozircha qo'lda bajariladigan qismlar (ochiq aytaman)
-- **TON avtomatik qabul qilish** yozilmagan: bot manzil va MEMO ko'rsatadi, to'lovni siz tekshirib `/credit` qilasiz.
-  Keyingi qadamda toncenter API orqali avtomatlashtiramiz.
-- **NFT orqali to'ldirish** va **NFT/Stars/UC yechish** — adminga so'rov boradi, yuborishni o'zingiz qilasiz.
-- Admin konsoli hozir bot ichida (tugmalar + buyruqlar). Alohida veb-panel keyingi bosqichda qo'shiladi.
-- Guruh aksiyasi va 3% ish taklifi — bu bot kodi emas, strategiya (qo'lda).
+## NFT omborini ulash (bir marta)
+NFT qabul qiladigan akkauntda (admin akkaunti, **Telegram Premium** kerak):
+Sozlamalar → Telegram Business → Chatbotlar → bot username'ini yozing → ruxsatlar:
+«Sovg'alar va Stars ni ko'rish», «Sovg'alarni o'tkazish», «Stars ni o'tkazish».
+Bot «✅ NFT ombori ulandi» deb yozadi. Akkauntda oldindan bor NFT lar hech kimga yozilmaydi.
+
+## Admin buyruqlari
+- `/admin` — panel (so'rovlar, kurslar, NFT ombori, statistika...)
+- `/vault` — ombordagi NFT lar · `/nftassign SLUG TG_ID` — egasiz NFT ni biriktirish
+- `/set star_price ...`, `/credit tg_id TON 5`, `/user tg_id`, `/ban tg_id`, `/stats`
+
+## Telegram cheklovlari (ochiq aytaman)
+- **Stars ni** boshqa odamga bot orqali avtomatik yuborib bo'lmaydi — buyurtma adminga keladi, Fragment orqali bajariladi.
+- **Premium** avtomatik berilishi uchun botning o'z Stars balansi kerak (3 oy — 1000 ⭐, 6 oy — 1500 ⭐, 1 yil — 2500 ⭐).
+- NFT o'tkazishda Telegram ba'zan Stars so'raydi — u ombor akkauntining Stars balansidan olinadi.
+- Kimdir NFT ni «ismni yashirib» yuborsa, bot egasini bilmaydi — `/nftassign` bilan biriktirasiz.

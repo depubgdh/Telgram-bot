@@ -125,7 +125,7 @@ input,select{width:100%;font:inherit;color:var(--ink);background:var(--field);bo
 .cur.sqr{border-radius:28%}
 .qimg{width:26px;height:26px;border-radius:7px;object-fit:cover}
 .cardsimg{height:62px;width:auto;display:block;margin:0 0 6px}
-.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.quick{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px}
 .quick button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:var(--r);padding:12px 2px 10px;font-size:12px;font-weight:600;
   display:flex;flex-direction:column;align-items:center;gap:7px;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 .quick svg{width:26px;height:26px;fill:none;stroke:#9DB6FF;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -260,6 +260,57 @@ nav{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.05
 nav.away{transform:translateY(calc(100% + 28px));opacity:0;pointer-events:none}
 nav button[aria-selected="true"]{background:linear-gradient(180deg,rgba(160,185,255,.38),rgba(110,130,255,.16));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 14px rgba(80,110,255,.25)}
 
+/* ---- Stars / Premium (Portals uslubi) */
+.seg button{font-size:13px}
+.shop .sk{display:flex;background:rgba(255,255,255,.08);border-radius:999px;padding:4px;margin:4px 0 0}
+.shop .sk button{flex:1;border:0;background:none;color:var(--mute);padding:10px 4px;border-radius:999px;font-weight:700;font-size:16px}
+.shop .sk button[aria-selected="true"]{background:#fff;color:#111}
+.shop .coin{display:grid;place-items:center;height:190px;position:relative}
+.shop .coin svg{width:150px;height:150px;filter:drop-shadow(0 14px 30px var(--glow));animation:flt 4s ease-in-out infinite}
+.shop .coin::before{content:"";position:absolute;inset:10% 15%;background:radial-gradient(closest-side,var(--glow),transparent);opacity:.55}
+@keyframes flt{50%{transform:translateY(-8px) rotate(-4deg)}}
+@media (prefers-reduced-motion:reduce){.shop .coin svg{animation:none}}
+.shopc{border-radius:26px;padding:20px 16px;margin-top:-18px;position:relative;background:rgba(26,28,40,.92)}
+.shopc h3{text-align:center;font-size:23px;margin:0}
+.shopc .sub{text-align:center;color:var(--mute);margin:4px 0 14px}
+.pays{display:grid;gap:8px;margin-bottom:12px}
+.pays button{display:flex;align-items:center;gap:12px;width:100%;border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:16px;padding:10px 12px;text-align:left}
+.pays button[aria-pressed="true"]{border-color:#2F8CFF;background:rgba(47,140,255,.12)}
+.pays .rd{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid #5A6380;display:grid;place-items:center}
+.pays [aria-pressed="true"] .rd{border-color:#2F8CFF}
+.pays [aria-pressed="true"] .rd::after{content:"";width:12px;height:12px;border-radius:50%;background:#2F8CFF}
+.pays .cur{width:30px;height:30px}
+.pays .t{flex:1;font-weight:700}
+.pays .t small{display:block;font-weight:400;color:var(--mute);font-size:12.5px}
+.pays .pr{font-weight:700;color:#5AB0FF;white-space:nowrap}
+.uin{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--field);border-radius:999px;padding:4px 6px 4px 16px;margin-top:10px}
+.uin span{color:var(--mute)}
+.uin input{border:0;background:none;padding:10px 0;min-width:0}
+.uin input:focus{outline:none}
+.uin button{flex:none;border:0;background:none;color:#4DA3FF;font-weight:700;padding:8px 10px}
+.qin{border-radius:999px;margin-top:10px;padding:13px 16px}
+.shop .chips{flex-wrap:nowrap;overflow-x:auto;margin:10px -16px 0;padding:0 16px 2px;scrollbar-width:none}
+.shop .chips::-webkit-scrollbar{display:none}
+.shop .chip{background:#fff;color:#111;font-weight:700;border:0;flex:none;padding:10px 16px}
+.shop .chip[aria-pressed="true"]{background:#2F8CFF;color:#fff}
+.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.plans button{border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:16px;padding:12px 10px;text-align:left;min-height:112px;display:flex;flex-direction:column;gap:8px}
+.plans button[aria-pressed="true"]{border-color:#2F8CFF;background:rgba(47,140,255,.14)}
+.plans b{font-size:16px}
+.plans .p{color:#5AB0FF;font-weight:700;margin-top:auto}
+.plans .rd{width:22px;height:22px;border-radius:50%;border:2px solid #5A6380;display:grid;place-items:center}
+.plans [aria-pressed="true"] .rd{border-color:#2F8CFF}
+.plans [aria-pressed="true"] .rd::after{content:"";width:12px;height:12px;border-radius:50%;background:#2F8CFF}
+.shop .go{background:#2F8CFF;color:#fff;border-radius:999px;padding:13px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.shop .go small{font-weight:500;font-size:12.5px;color:#FFB3A8}
+.shop .go:disabled{opacity:.6}
+.terms{display:flex;align-items:center;gap:12px;color:var(--ink);font-size:15px;margin:14px 4px}
+.terms input{width:24px;height:24px;flex:none;accent-color:#2F8CFF;padding:0}
+.terms a{color:#4DA3FF;text-decoration:none}
+.addbtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:1px dashed rgba(127,162,255,.5);background:rgba(53,82,224,.14);color:var(--ink);border-radius:18px;padding:14px;font-weight:700;margin:0 0 16px}
+.vstep{display:flex;gap:10px;margin:10px 0;font-size:15px}
+.vstep i{flex:none;width:26px;height:26px;border-radius:50%;background:#3552E0;color:#fff;font-style:normal;font-weight:700;display:grid;place-items:center;font-size:14px}
+.mine{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;padding:3px 7px;border-radius:8px}
 </style>
 </head>
 <body>
@@ -294,6 +345,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const fmt = n => Number(n).toLocaleString("ru-RU").replace(/ /g, " ");
 
 const S = { me: null, tab: "home", seg: "topup", nfts: [], items: [], hist: [], busy: false,
+            shop: { kind: "stars", qty: "", to: "", pay: "ton", prem: 12, terms: false },
             wd: "card", tp: "card", pend: null, tonAmt: "", cv: ["UZS", "J"], uc: null, fatal: null, banners: [], adIdx: 0,
             f: { sort: "price_asc", q: "", coll: "", model: "", backdrop: "", symbol: "" } };
 try { const t = new URLSearchParams(location.search).get("tab"); if (["home", "nft", "wallet", "items", "friends"].includes(t)) S.tab = t; } catch (e) {}   // botdagi «Mening buyumlarim» shu yerga olib keladi
@@ -424,6 +476,7 @@ function vHome() {
       ${qk("topup", "To'ldirish", '<path d="M12 5v14M5 12h14"/>')}
       ${qk("wd", "Yechish", '<path d="M12 19V5M6 11l6-6 6 6"/>')}
       ${qk("cv", "Almashtirish", '<path d="M7 7h12l-3-3M17 17H5l3 3"/>')}
+      ${qk("shop", "Stars", '<path d="m12 3.5 2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8L3.5 9.7l5.9-.9z"/>')}
       <button data-q="uc"><img class="qimg" alt="" src="/static/pubg.jpg">UC</button>
     </div>
     ${adsHtml()}
@@ -494,7 +547,7 @@ function nftCard(n) {
   const [nm, no] = splitTitle(n.title);
   const tag = n.badge === "top" ? `<span class="tag top">🔥 TOP</span>` : n.badge === "sale" ? `<span class="tag sale">💸 SKIDKA</span>` : "";
   const old = n.badge === "sale" && n.old_price_uzs > n.price_uzs ? `<span class="old">${fmt(n.old_price_uzs)}</span>` : "";
-  return `<div class="nft"><div class="tile" data-buy="${n.id}" role="button" aria-label="${esc(n.title)}">${tag}${n.stock > 1 ? `<span class="cnt">×${n.stock}</span>` : ""}${mbox(n)}${S.me.is_admin && n.link ? `<button type="button" class="rb" data-view="${esc(n.link)}" aria-label="Sovg'ani ko'rish">🔗</button>` : ""}</div>
+  return `<div class="nft"><div class="tile" data-buy="${n.id}" role="button" aria-label="${esc(n.title)}">${tag}${n.mine ? `<span class="mine">Sizniki</span>` : ""}${n.stock > 1 ? `<span class="cnt">×${n.stock}</span>` : ""}${mbox(n)}${S.me.is_admin && n.link ? `<button type="button" class="rb" data-view="${esc(n.link)}" aria-label="Sovg'ani ko'rish">🔗</button>` : ""}</div>
     <div class="nm">${esc(nm || n.title)}</div><div class="no num">${esc(no)}${old}</div>
     <div class="buy"><button type="button" class="pill num" data-buy="${n.id}">${fmt(n.price_uzs)} so'm</button></div></div>`;
 }
@@ -511,22 +564,70 @@ function vNft() {
   return `<h2>Sotuvdagi NFT</h2>${nftFilters()}<div id="nftgrid">${nftGrid()}</div>`;
 }
 function vItems() {
-  const head = `<div class="grp"><div class="mrow">${sq("gift", "#C084FC", "#8B3DE8")}<span class="t">Inventar</span><span class="v num">${S.items.length}</span></div>
+  const head = `<button type="button" class="addbtn" data-add>➕ NFT qo'shish</button>
+    <div class="grp"><div class="mrow">${sq("gift", "#C084FC", "#8B3DE8")}<span class="t">Inventar</span><span class="v num">${S.items.length}</span></div>
     <button type="button" class="mrow" data-hist>${sq("clock", "#FFB020", "#FF7A00")}<span class="t">Amallar tarixi</span>${CHEV}</button></div>`;
-  if (!S.items.length) return head + `<div class="empty">Hali buyumingiz yo'q. «NFT» bo'limidan xarid qiling.</div>`;
-  const th = i => i.nft_id && i.photo ? `<img loading="lazy" decoding="async" alt="" src="/thumb/${i.nft_id}" onerror="this.replaceWith(document.createTextNode('🎁'))">` : "🎁";
-  return head + `<div class="gh">Mening buyumlarim</div><div class="grp">` + S.items.map(i => `<button type="button" class="mrow" data-item="${i.id}"><span class="sq thumb">${th(i)}</span><span class="t">${esc(i.title)}<small>${esc(i.paid)} · ${esc(i.date)}${i.gift_status === "requested" ? " · ⏳ so'rov yuborilgan" : i.gift_status === "sent" ? " · ✅ yuborilgan" : ""}</small></span>${CHEV}</button>`).join("") + `</div>`;
+  if (!S.items.length) return head + `<div class="empty">Hali buyumingiz yo'q. NFT sotib oling yoki «➕ NFT qo'shish» orqali o'z NFT ingizni omborga qo'shing.</div>`;
+  const th = i => i.thumb ? `<img loading="lazy" decoding="async" alt="" src="${esc(i.thumb)}" onerror="this.replaceWith(document.createTextNode('🎁'))">` : "🎁";
+  const st = i => i.gift_status === "requested" ? " · ⏳ chiqarilmoqda" : i.gift_status === "sent" ? " · ✅ yuborilgan" : i.listed ? ` · 🏷 sotuvda ${fmt(i.listed)} so'm` : "";
+  return head + `<div class="gh">Mening buyumlarim</div><div class="grp">` + S.items.map(i => `<button type="button" class="mrow" data-item="${i.id}"><span class="sq thumb">${th(i)}</span><span class="t">${esc(i.title)}<small>${esc(i.paid)} · ${esc(i.date)}${st(i)}</small></span>${CHEV}</button>`).join("") + `</div>`;
+}
+function itemBox(i) {
+  if (i.anim_url) return `<div class="ph" data-lot="${esc(i.anim_url)}" data-fb="${esc(i.thumb)}" style="background-image:url('${esc(i.thumb)}')"></div>`;
+  if (i.thumb) return `<div class="ph"><img alt="" src="${esc(i.thumb)}" onerror="this.parentNode.textContent='🎁'"></div>`;
+  return `<div class="ph">🎁</div>`;
 }
 function openItem(id) {
   const i = S.items.find(x => x.id === id); if (!i) return;
-  const gs = i.gift_status === "requested" ? `<div class="st">⏳ Chiqarib olish so'rovi yuborilgan: <b>@${esc(i.gift_to)}</b>. Admin yuborishini kuting.</div>`
-    : i.gift_status === "sent" ? `<div class="st">✅ Sovg'a <b>@${esc(i.gift_to)}</b> akkauntiga yuborilgan.</div>`
-    : `<button type="button" class="btn" id="gift">📤 Chiqarib olish</button>`;
-  const { bg, close } = sheet(`${mbox({ id: i.nft_id, photo: !!(i.photo && i.nft_id), kind: i.kind, anim: i.anim }, true)}
+  const fee = S.me.nft_fee;
+  let gs;
+  if (i.gift_status === "requested") gs = `<div class="st">⏳ Chiqarib olish so'rovi: <b>@${esc(i.gift_to)}</b>. Sovg'a yuborilgach xabar keladi.</div>`;
+  else if (i.gift_status === "sent") gs = `<div class="st">✅ Sovg'a <b>@${esc(i.gift_to)}</b> akkauntiga yuborilgan.</div>`;
+  else if (i.listed) gs = `<div class="st">🏷 Sotuvda: <b>${fmt(i.listed)} so'm</b> · komissiya 0%</div>
+      <button type="button" class="btn alt" id="isell">✏️ Narxni o'zgartirish</button>
+      <button type="button" class="btn" id="iunl" style="background:var(--field);color:var(--ink)">🚫 Sotuvdan olish</button>`;
+  else gs = `${i.vault ? `<div class="st">🔒 Bot omborida xavfsiz saqlanmoqda</div>` : ""}
+      <button type="button" class="btn alt" id="isell">💰 Sotuvga qo'yish (0%)</button>
+      <button type="button" class="btn" id="gift">📤 Chiqarib olish · ${esc(fee.ton)} TON</button>`;
+  const { bg, close } = sheet(`${itemBox(i)}
     <h3 style="margin:0 0 4px">${esc(i.title)}</h3><div class="attr">${i.lines.map(esc).join("<br>")}</div>
-    <div class="mute" style="margin:8px 0">To'langan: ${esc(i.paid)} · ${esc(i.date)}</div>${gs}${S.me.is_admin && i.link ? VIEW_BTN(i.link) : ""}${CLOSE_BTN}`);
+    <div class="mute" style="margin:8px 0">${esc(i.paid)} · ${esc(i.date)}</div>${gs}${i.link ? VIEW_BTN(i.link) : ""}${CLOSE_BTN}`);
   initLottie(bg);
   const g = $("#gift", bg); if (g) g.onclick = () => { close(); openGift(i); };
+  const sl = $("#isell", bg); if (sl) sl.onclick = () => { close(); openSell(i); };
+  const un = $("#iunl", bg); if (un) un.onclick = async () => {
+    un.disabled = true;
+    try { const r = await api("/api/item/unlist", { method: "POST", body: { item_id: i.id } }); close(); toast(r.msg); await refresh(true); }
+    catch (e) { un.disabled = false; toast(e.message, true); }
+  };
+}
+function openSell(i) {
+  const r = S.me.rates.ton_uzs;
+  const { bg, close } = sheet(`<div class="head">${sq("gift", "#3DDC97", "#0E9F6E")}<div><b>${esc(i.title)}</b><div class="mute">Sotuvga qo'yish — cheklovsiz, 0% komissiya</div></div></div>
+    <label for="sp">Narx (so'm)</label><input id="sp" inputmode="numeric" placeholder="350 000" value="${i.listed || ""}" required>
+    <div class="mute" id="spv" style="margin-top:8px">Xaridor so'm, J yoki TON da to'lashi mumkin. Pul to'liq sizga tushadi.</div>
+    <button class="btn alt">Sotuvga qo'yish</button>${CLOSE_BTN}`, "form");
+  const inp = $("#sp", bg), pv = $("#spv", bg);
+  inp.oninput = () => { const v = +inp.value.replace(/\D/g, ""); pv.textContent = v > 0 ? `Sizga tushadi: ${fmt(v)} so'm${r ? ` (≈ ${(v / r).toFixed(2)} TON)` : ""} · komissiya 0%` : "Narxni kiriting"; };
+  $(".sheet", bg).onsubmit = async e => {
+    e.preventDefault(); const btn = $(".btn.alt", bg); btn.disabled = true;
+    try { const res = await api("/api/item/list", { method: "POST", body: { item_id: i.id, price: inp.value.replace(/\D/g, "") } }); close(); toast(res.msg); await refresh(true); }
+    catch (er) { btn.disabled = false; toast(er.message, true); }
+  };
+}
+function openLink(u) { try { if (tg && /^https:\/\/t\.me\//.test(u) && tg.openTelegramLink) tg.openTelegramLink(u); else if (tg && tg.openLink) tg.openLink(u); else window.open(u, "_blank"); } catch (e) { window.open(u, "_blank"); } }
+function openAdd() {
+  const v = S.me.vault;
+  if (!v.ready || !v.username) { sheet(`<h3 style="margin:0 0 6px">➕ NFT qo'shish</h3><div class="st">⏳ NFT ombori hali ulanmagan. Admin sozlab bo'lgach shu yerda ishlaydi.</div>${CLOSE_BTN}`); return; }
+  const { bg } = sheet(`<div class="head">${sq("gift", "#C084FC", "#8B3DE8")}<div><b>NFT qo'shish</b><div class="mute">NFT ombor akkauntida xavfsiz saqlanadi</div></div></div>
+    <div class="vstep"><i>1</i><div>NFT sovg'angizni shu akkauntga yuboring: <b>@${esc(v.username)}</b></div></div>
+    <div class="copy"><span class="num">@${esc(v.username)}</span><button type="button" data-cv="@${esc(v.username)}">Nusxa</button></div>
+    <div class="vstep"><i>2</i><div>Yuborishda <b>«Ismimni yashirish»</b> ni yoqmang — bot sizni shu orqali taniydi.</div></div>
+    <div class="vstep"><i>3</i><div>1 daqiqa ichida NFT shu «Buyumlar» bo'limida paydo bo'ladi.</div></div>
+    <div class="st">💰 Sotish: cheklovsiz, 0% komissiya<br>📤 Chiqarib olish: ${esc(v.fee_ton)} TON har bir NFT</div>
+    <button type="button" class="btn alt" id="vgo">🎁 @${esc(v.username)} ga o'tish</button>${CLOSE_BTN}`);
+  $("#vgo", bg).onclick = () => openLink("https://t.me/" + v.username);
+  bg.querySelectorAll("[data-cv]").forEach(b => b.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(b.dataset.cv) : Promise.reject()).then(() => toast("Nusxalandi"), () => toast("Nusxalab bo'lmadi", true)));
 }
 async function loadAvatar(uname, el) {
   try {
@@ -548,7 +649,7 @@ function openGift(i) {
     catch (e) { toast(e.message, true); pick(); }
   };
   function pick() {
-    box.innerHTML = head + `<div class="mute" style="margin:10px 0 4px">Sovg'ani qaysi akkauntga yuboramiz?</div>
+    box.innerHTML = head + `<div class="need">Komissiya: <b>${esc(S.me.nft_fee.ton)} TON</b> (TON yetmasa — ${fmt(S.me.nft_fee.uzs)} so'm)</div><div class="mute" style="margin:10px 0 4px">Sovg'ani qaysi akkauntga yuboramiz?</div>
       ${me ? `<button type="button" class="btn alt" id="gme">👤 O'zimga (@${esc(me)})</button>` : `<div class="need">Telegram'da username'ingiz yo'q, shuning uchun «O'zimga» ishlamaydi.</div>`}
       <label for="gunm">Yoki boshqa odamning username'i</label>
       <input id="gunm" placeholder="@username" autocapitalize="off" autocomplete="off" autocorrect="off" maxlength="60">
@@ -585,9 +686,9 @@ async function openHist() {
 }
 
 function vWallet() {
-  const seg = [["topup", "To'ldirish"], ["wd", "Yechish"], ["cv", "Almashtirish"], ["uc", "UC"]];
+  const seg = [["topup", "To'ldirish"], ["wd", "Yechish"], ["shop", "⭐ Stars"], ["cv", "Almashish"], ["uc", "UC"]];
   const head = `<div class="seg" role="tablist">${seg.map(s => `<button role="tab" data-seg="${s[0]}" aria-selected="${S.seg === s[0]}">${s[1]}</button>`).join("")}</div>`;
-  return head + ({ topup: wTopup, wd: wWd, cv: wCv, uc: wUc }[S.seg])();
+  return head + ({ topup: wTopup, wd: wWd, shop: wShop, cv: wCv, uc: wUc }[S.seg] || wTopup)();
 }
 function starIcon() { return `<span class="starA"><img src="/static/stars.svg" alt=""><i></i><i></i><i></i></span>`; }
 function wTopup() {
@@ -662,7 +763,9 @@ function wWd() {
   const row = k => { const m = w[k]; if (!m) return ""; return `<button type="button" class="mrow" data-wd="${k}">${wdIcon(k)}<span class="t">${esc(m.label)}<small>Minimal: ${fmt(m.min)} ${esc(m.cur === "UZS" ? "so'm" : m.cur)}${m.fee ? ` · komissiya ${m.fee}%` : ""}</small></span>${CHEV}</button>`; };
   return `<div class="gh">Balanslar</div><div class="grp">${bal(sqi("/static/j.jpg"), "J", fmt(b.j))}${bal(sqi("/static/cards.webp", "pad"), "So'm", fmt(b.uzs))}${bal(sqi("/static/stars.svg"), "Stars", fmt(b.stars))}${bal(sqi("/static/ton.svg"), "TON", esc(b.ton))}${bal(sqi("/static/pubg.jpg"), "PUBG UC", fmt(b.uc))}</div>
     <div class="gh">Yechib olish usuli</div>
-    <div class="grp">${["card", "phone"].map(row).join("")}</div><div class="grp">${["stars", "uc", "nft"].map(row).join("")}</div>`;
+    <div class="grp">${["card", "phone"].map(row).join("")}</div>
+    <div class="grp"><button type="button" class="mrow" data-q="shop">${sqi("/static/stars.svg")}<span class="t">Stars / Premium<small>O'zingizga yoki do'stingizga · 0% komissiya</small></span>${CHEV}</button>
+      <button type="button" class="mrow" data-go="items">${wdIcon("nft")}<span class="t">NFT chiqarib olish<small>«Buyumlar» bo'limidan · ${esc(S.me.nft_fee.ton)} TON har bir NFT</small></span>${CHEV}</button></div>`;
 }
 // pastga surib yopish: tutqich (yoki sheet tepada turganda istalgan joy) bo'yicha pastga tortilsa yopiladi
 function swipeClose(bg, close) {
@@ -754,6 +857,77 @@ function wUc() {
     <button class="btn">Buyurtma berish</button></form>`;
 }
 
+const COIN = (a, b) => `<svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="cg${a.slice(1)}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>
+  <ellipse cx="64" cy="64" rx="50" ry="52" fill="${b}"/><circle cx="58" cy="58" r="50" fill="url(#cg${a.slice(1)})"/><circle cx="58" cy="58" r="42" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3"/>
+  <path d="M58 26l9.6 19.4 21.4 3.1-15.5 15.1 3.7 21.3L58 74.9 38.8 84.9l3.7-21.3L27 48.5l21.4-3.1z" fill="#fff" transform="rotate(-8 58 58)"/></svg>`;
+function shopCalc() {
+  const sh = S.shop, p = S.me.shop, b = S.me.bal, isS = sh.kind === "stars";
+  let ton = 0, uzs = 0, stars = 0, err = "";
+  if (isS) {
+    const q = parseInt(String(sh.qty).replace(/\D/g, ""), 10) || 0;
+    if (q >= p.min && q <= p.max) { const raw = q * p.star_ton; ton = Math.ceil(raw * 100 - 1e-7) / 100; uzs = Math.ceil(raw * p.ton_uzs - 1e-6); stars = q; }
+    else err = q ? `Miqdor ${p.min} dan ${fmt(p.max)} gacha` : "Stars miqdorini kiriting";
+  } else { const pr = p.premium.find(x => x.months === sh.prem) || p.premium[p.premium.length - 1]; ton = pr.ton; uzs = pr.uzs; }
+  const opts = [["ton", "TON (Gram)", ic("ton"), ton ? `${+ton.toFixed(2)} TON` : "—", parseFloat(b.ton) >= ton, `Balans: ${esc(b.ton)}`],
+                ["uzs", "So'm", sqi("/static/cards.webp", "pad").replace('class="sq', 'class="sq" style="width:30px;height:30px;border-radius:8px'), uzs ? `${fmt(uzs)} so'm` : "—", b.uzs >= uzs, `Balans: ${fmt(b.uzs)}`]];
+  if (isS) opts.push(["stars", "Stars balansi", ic("stars"), stars ? `${fmt(stars)} ⭐` : "—", b.stars >= stars, `Balans: ${fmt(b.stars)}`]);
+  if (!opts.some(o => o[0] === sh.pay)) sh.pay = "ton";
+  const sel = opts.find(o => o[0] === sh.pay);
+  if (!err && !String(sh.to).replace(/^@/, "").trim()) err = "Username kiriting";
+  if (!err && !sel[4]) err = "Balansda mablag' yetarli emas";
+  return { isS, opts, sel, err, ok: !err };
+}
+function shopPays(c) {
+  return c.opts.map(o => `<button type="button" data-pay="${o[0]}" aria-pressed="${S.shop.pay === o[0]}"><span class="rd"></span>${o[2]}<span class="t">${o[1]}<small>${o[5]}</small></span><span class="pr num">${o[3]}</span></button>`).join("");
+}
+function shopGo(c) {
+  const what = c.isS ? "Stars sotib olish" : `Premium — ${esc((S.me.shop.premium.find(x => x.months === S.shop.prem) || {}).label || "")}`;
+  return `${what}${c.ok ? ` · ${c.sel[3]}` : ""}${c.err ? `<small>${esc(c.err)}</small>` : ""}`;
+}
+function wShop() {
+  const sh = S.shop, p = S.me.shop, c = shopCalc();
+  const body = c.isS
+    ? `<input id="sh-q" class="qin" inputmode="numeric" placeholder="Stars miqdori (${p.min} dan ${fmt(p.max)} gacha)" value="${esc(sh.qty)}" autocomplete="off">
+       <div class="chips">${p.chips.map(x => `<button type="button" class="chip" data-sq="${x}" aria-pressed="${+sh.qty === x}">⭐ ${fmt(x)}</button>`).join("")}</div>`
+    : `<div class="plans">${p.premium.map(x => `<button type="button" data-pm="${x.months}" aria-pressed="${sh.prem === x.months}"><span class="rd"></span><b>${esc(x.label)}</b><span class="p num">${+x.ton.toFixed(2)} TON</span><span class="mute" style="font-size:12px">${fmt(x.uzs)} so'm</span></button>`).join("")}</div>`;
+  return `<div class="shop" style="--glow:${c.isS ? "rgba(255,170,0,.55)" : "rgba(47,140,255,.6)"}">
+    <div class="sk" role="tablist"><button type="button" role="tab" data-sk="stars" aria-selected="${c.isS}">Stars</button><button type="button" role="tab" data-sk="premium" aria-selected="${!c.isS}">Premium</button></div>
+    <div class="coin">${c.isS ? COIN("#FFC93C", "#E07B00") : COIN("#4FA8FF", "#1557D6")}</div>
+    <div class="card shopc"><h3>Telegram ${c.isS ? "Stars" : "Premium"} sotib olish</h3><div class="sub">O'zingizga yoki do'stlaringizga</div>
+      <div class="pays" id="sh-pays">${shopPays(c)}</div>
+      <div class="uin"><span>@</span><input id="sh-to" placeholder="Telegram username" value="${esc(sh.to)}" autocapitalize="off" autocomplete="off" autocorrect="off" maxlength="40"><button type="button" id="sh-me">O'zimga</button></div>
+      ${body}
+      <button type="button" class="btn go" id="sh-go" ${c.ok ? "" : "disabled"}>${shopGo(c)}</button></div>
+    <label class="terms"><input type="checkbox" id="sh-t" ${sh.terms ? "checked" : ""}><span>Men <a href="#" id="sh-tl">foydalanish shartlari</a>ga roziman</span></label></div>`;
+}
+function shopRefresh() {
+  const c = shopCalc(), pays = $("#sh-pays"), go = $("#sh-go"); if (!pays || !go) return;
+  pays.innerHTML = shopPays(c); go.innerHTML = shopGo(c); go.disabled = !c.ok; bindPays();
+  document.querySelectorAll("[data-sq]").forEach(x => x.setAttribute("aria-pressed", +x.dataset.sq === +S.shop.qty));
+}
+function bindPays() { document.querySelectorAll("[data-pay]").forEach(b => b.onclick = () => { S.shop.pay = b.dataset.pay; shopRefresh(); }); }
+function bindShop() {
+  if (!$("#sh-go")) return;
+  bindPays();
+  document.querySelectorAll("[data-sk]").forEach(b => b.onclick = () => { S.shop.kind = b.dataset.sk; render(); });
+  document.querySelectorAll("[data-pm]").forEach(b => b.onclick = () => { S.shop.prem = +b.dataset.pm; render(); });
+  document.querySelectorAll("[data-sq]").forEach(b => b.onclick = () => { S.shop.qty = b.dataset.sq; const q = $("#sh-q"); if (q) q.value = S.shop.qty; shopRefresh(); });
+  const q = $("#sh-q"); if (q) q.oninput = () => { S.shop.qty = q.value.replace(/\D/g, ""); shopRefresh(); };
+  const to = $("#sh-to"); to.oninput = () => { S.shop.to = to.value.trim().replace(/^@/, ""); shopRefresh(); };
+  $("#sh-me").onclick = () => { const me = S.me.user.username; if (!me) return toast("Telegram'da username'ingiz yo'q", true); S.shop.to = me; to.value = me; shopRefresh(); };
+  $("#sh-t").onchange = e => { S.shop.terms = e.target.checked; };
+  $("#sh-tl").onclick = e => { e.preventDefault(); sheet(`<h3 style="margin:0 0 8px">Foydalanish shartlari</h3><div class="attr" style="line-height:1.6">• Username to'g'riligi uchun xaridor javobgar.<br>• Bajarilgan buyurtma qaytarilmaydi.<br>• Bajarib bo'lmasa, to'lov balansingizga to'liq qaytariladi.<br>• Premium odatda darhol, Stars esa qisqa vaqt ichida yetkaziladi.</div>${CLOSE_BTN}`); };
+  $("#sh-go").onclick = async () => {
+    const c = shopCalc(); if (!c.ok) return toast(c.err, true);
+    if (!S.shop.terms) return toast("Avval foydalanish shartlariga rozilik bildiring", true);
+    if (S.busy) return; S.busy = true; const btn = $("#sh-go"); btn.disabled = true;
+    try {
+      const sh = S.shop, r = await api("/api/shop", { method: "POST", body: { kind: sh.kind, qty: sh.kind === "stars" ? +sh.qty : sh.prem, username: sh.to, pay: sh.pay } });
+      S.busy = false; toast(r.msg); S.shop.qty = ""; await refresh(true);
+    } catch (er) { S.busy = false; btn.disabled = false; toast(er.message, true); }
+  };
+}
+
 function bind() {
   const app = $("#app");
   app.querySelectorAll("[data-v]").forEach(cp => cp.onclick = () => { const v = cp.dataset.v; (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => toast("Nusxalandi"), () => toast("Nusxalab bo'lmadi, qo'lda belgilang", true)); });
@@ -765,6 +939,9 @@ function bind() {
   app.querySelectorAll("[data-wd]").forEach(b => b.onclick = () => openWd(b.dataset.wd));
   app.querySelectorAll("[data-item]").forEach(b => b.onclick = () => openItem(+b.dataset.item));
   app.querySelectorAll("[data-hist]").forEach(b => b.onclick = openHist);
+  app.querySelectorAll("[data-add]").forEach(b => b.onclick = openAdd);
+  app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { S.tab = b.dataset.go; window.scrollTo(0, 0); render(); refresh(false); });
+  bindShop();
   app.querySelectorAll("[data-uc]").forEach(b => b.onclick = () => { S.uc = +b.dataset.uc; app.querySelectorAll("[data-uc]").forEach(x => x.setAttribute("aria-pressed", +x.dataset.uc === S.uc)); });
   app.querySelectorAll("[data-buy]").forEach(b => b.onclick = () => openBuy(+b.dataset.buy));
   const fq = $("#fq");
@@ -835,7 +1012,8 @@ function openBuy(id) {
     <div class="hd">${mbox(n, true)}<div class="cap"><b>${esc(nm || n.title)}</b><span>${esc(no)}</span></div><button type="button" class="shr" id="shr" aria-label="Ulashish">🔗 Ulashish</button></div>
     ${rows.length ? `<div class="tbl">${rows.map(r => `<div class="tr"><span class="k">${r[0]}</span><span class="v">${esc(r[1])}</span>${r[2] ? `<span class="p">${esc(String(r[2]).replace(/%+$/, ""))}%</span>` : ""}</div>`).join("")}</div>` : ""}
     <div class="priceh">Narxi va to'lash usuli</div>
-    <div class="pay">${opts.filter(o => !/^0(\.0+)? /.test(o[1])).map(o => `<button data-c="${o[0]}" ${o[2] ? "" : "disabled"}><span>${o[1]}</span><span>${o[2] ? "To'lash" : "Balans yetmaydi"}</span></button>`).join("")}</div>
+    ${n.mine ? `<div class="st">🏷 Bu sizning NFT ingiz. Narxni «Buyumlar» bo'limidan o'zgartirasiz.</div>` : ""}
+    <div class="pay" ${n.mine ? "hidden" : ""}>${opts.filter(o => !/^0(\.0+)? /.test(o[1])).map(o => `<button data-c="${o[0]}" ${o[2] ? "" : "disabled"}><span>${o[1]}</span><span>${o[2] ? "To'lash" : "Balans yetmaydi"}</span></button>`).join("")}</div>
     ${S.me.is_admin && n.link ? VIEW_BTN(n.link) : ""}
     <button class="btn" id="x" style="background:var(--field);color:var(--ink)">Yopish</button></div>`;
   document.body.appendChild(bg);

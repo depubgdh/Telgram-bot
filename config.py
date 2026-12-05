@@ -8,7 +8,7 @@ BOT_TOKEN = os.environ["BOT_TOKEN"]
 # Admin: Telegram username (@siz) YOKI raqamli ID. Username bilan admin /start bosganda avtomatik taniladi.
 ADMIN_USERNAMES = [x.strip().lstrip("@").lower()
                    for x in os.getenv("ADMIN_USERNAMES", "Jalolkhon_Abdullayev").split(",") if x.strip()]
-ADMIN_IDS = [int(x) for x in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",")
+ADMIN_IDS = [int(x) for x in os.getenv("ADMIN_IDS", "6942515055").replace(" ", "").split(",")
              if x.strip().lstrip("-").isdigit()]
 
 # Majburiy obuna kanali (admin panel orqali ham o'zgartiriladi)
@@ -38,6 +38,8 @@ WEBAPP_URL = (os.getenv("WEBAPP_URL") or os.getenv("RENDER_EXTERNAL_URL") or "")
 CARD_NUMBER = os.getenv("CARD_NUMBER", "")
 CARD_OWNER = os.getenv("CARD_OWNER", "")
 TON_WALLET = os.getenv("TON_WALLET", "UQDMEZGxsvL3KpnwEDpROJ3uIG052mNHSwZ8MnwE_OczuqIP")
+# NFT qabul qiladigan Telegram akkaunt (Telegram Business orqali botga ulanadi). Bo'sh bo'lsa — ulangan akkaunt avtomatik olinadi
+VAULT_USERNAME = os.getenv("VAULT_USERNAME", "").strip().lstrip("@")
 # "Adminga murojaat" tugmasi ochadigan Telegram username (bot admin akkauntidan alohida bo'lishi mumkin)
 SUPPORT_USERNAME = os.getenv("SUPPORT_USERNAME", "x1000dollor").lstrip("@")
 PORT = int(os.getenv("PORT", "8000"))
@@ -47,10 +49,10 @@ DEFAULT_SETTINGS = {
     "stars_uzs": "230",        # 1 Star = necha so'm (qo'lda)
     "ton_uzs": "35000",        # 1 TON = necha so'm (qo'lda)
     "uc_uzs": "220",           # 1 UC = necha so'm
-    "topup_card_fee": "0.6",   # % karta orqali to'ldirish
+    "topup_card_fee": "0",     # to'ldirish komissiyasi yo'q (0%)
     "withdraw_card_fee": "1.5",
     "withdraw_phone_fee": "0.3",
-    "withdraw_nft_fee": "2.1",
+    "withdraw_nft_fee": "0",   # (eski) — endi NFT chiqarish uchun nft_wd_fee_ton ishlatiladi
     "min_withdraw_uc": "60",
     "min_withdraw_stars": "50",
     "min_withdraw_phone": "10000",   # telefon raqamga yechish minimumi (so'm)
@@ -60,4 +62,11 @@ DEFAULT_SETTINGS = {
     "topup_min": "5000",       # karta orqali eng kam to'ldirish (so'm)
     "ref_topup_pct": "0.5",    # referal: do'st hisob to'ldirganda % (so'm dan)
     "ref_nft_pct": "1.6",      # referal: do'st NFT xarid qilganda %
+    # ---- Stars / Premium sotish (narxlar TON da; so'mdagi narx = TON narxi x ton_uzs)
+    "star_ton": "0.02",        # 1 ⭐ Star narxi (TON)
+    "prem3_ton": "17.35",      # Telegram Premium 3 oy (TON)
+    "prem6_ton": "23.14",      # Telegram Premium 6 oy (TON)
+    "prem12_ton": "41.93",     # Telegram Premium 1 yil (TON)
+    # ---- NFT ombori
+    "nft_wd_fee_ton": "0.45",  # har bir NFT ni chiqarib olish komissiyasi (TON)
 }

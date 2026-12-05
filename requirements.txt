@@ -1,9 +1,12 @@
-aiogram==3.13.1
-SQLAlchemy[asyncio]==2.0.35
-asyncpg==0.29.0
-aiosqlite==0.20.0
-fastapi==0.115.0
-uvicorn==0.30.6
-python-multipart==0.0.9
-httpx==0.27.2
-python-dotenv==1.0.1
+# Termux (Android) uchun sinovdan o'tgan versiyalar.
+# O'rnatish: bash install.sh   (yoki: pip install --extra-index-url https://termux-user-repository.github.io/pypi/ -r requirements.txt)
+aiogram==3.34.0
+pydantic==2.12.5
+SQLAlchemy[asyncio]==2.1.10
+aiosqlite==0.22.1
+fastapi==0.165.1
+uvicorn==0.55.0
+python-multipart==0.0.34
+httpx==0.29.0
+python-dotenv==1.2.4
+# Render / Neon (PostgreSQL) da ishlatsangiz qo'shing:  asyncpg
