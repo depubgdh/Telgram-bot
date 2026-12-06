@@ -346,32 +346,35 @@ nav .lock svg{width:9px;height:9px;stroke:#fff;stroke-width:2.2;fill:none}
 .mine{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;padding:3px 7px;border-radius:8px}
 
 /* ===== Ochilish oynasi (splash) ===== */
-#splash{position:fixed;inset:0;z-index:100;overflow:hidden;display:flex;flex-direction:column;align-items:center;
-  background:radial-gradient(90% 55% at 50% 38%,#17306b 0%,#0b1330 55%,#070b1a 100%);transition:opacity .5s ease,visibility .5s}
-#splash::before{content:"";position:absolute;inset:0;background:var(--pat) 0 0/260px 260px;opacity:.55;pointer-events:none}
+#splash{position:fixed;inset:0;z-index:100;overflow:hidden;background:#0b0f1c;transition:opacity .5s ease,visibility .5s}
 #splash.hide{opacity:0;visibility:hidden}
-#splash .top{position:relative;z-index:2;margin-top:calc(40px + env(safe-area-inset-top));display:flex;align-items:center;justify-content:center;gap:8px;max-width:100%}
-.lg{position:relative;width:92px;height:92px;flex:none}
-.lg i{position:absolute;inset:0;background:url(/static/logo.png) center/contain no-repeat}
-.lg .ring{-webkit-mask:radial-gradient(circle,transparent 0 36%,#000 37%);mask:radial-gradient(circle,transparent 0 36%,#000 37%);animation:lgspin 7s linear infinite}
-.lg .core{-webkit-mask:radial-gradient(circle,#000 0 36%,transparent 37%);mask:radial-gradient(circle,#000 0 36%,transparent 37%);animation:lgpulse 2.4s ease-in-out infinite}
+#splash .glow{position:absolute;inset:0;background:radial-gradient(75% 38% at 50% 48%,#2d5fe0 0%,#1b3a98 38%,rgba(15,25,70,.6) 62%,transparent 85%)}
+#splash .sp s{position:absolute;background:#c9d6ff;opacity:.7;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);animation:tw 3s ease-in-out infinite}
+#splash .top{position:absolute;left:0;right:0;top:calc(15.5% + env(safe-area-inset-top)*0);z-index:3;display:flex;align-items:center;justify-content:center;gap:10px}
+.lg{width:68px;height:68px;flex:none;perspective:300px}
+.lg i{display:block;width:100%;height:100%;background:url(/static/logo.png) center/contain no-repeat;animation:coin 3.4s linear infinite;filter:drop-shadow(0 0 8px rgba(94,234,212,.45))}
+@keyframes coin{to{transform:rotateY(360deg)}}
 @keyframes lgspin{to{transform:rotate(360deg)}}
-@keyframes lgpulse{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.07);filter:brightness(1.25)}}
-#splash h1{margin:0;font-size:23px;letter-spacing:1px;font-weight:900;color:#fff;line-height:1.05;white-space:nowrap}
+#splash h1{margin:0;font-size:25px;letter-spacing:1.2px;font-weight:900;color:#fff;line-height:1.05;white-space:nowrap}
 #splash h1 span{background:linear-gradient(90deg,#5EEAD4,#86EFAC);-webkit-background-clip:text;background-clip:text;color:transparent}
-#splash .stage{position:relative;z-index:1;flex:1;width:100%;max-width:420px}
-.hero{position:absolute;left:50%;top:46%;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;display:grid;place-items:center;font-size:84px;
-  background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.28),rgba(80,120,255,.25) 60%,rgba(40,70,200,.1));box-shadow:0 0 60px rgba(70,120,255,.55),inset 0 1px 0 rgba(255,255,255,.4);animation:herofloat 3s ease-in-out infinite}
-@keyframes herofloat{0%,100%{transform:translateY(0) rotate(-4deg) scale(1)}50%{transform:translateY(-12px) rotate(4deg) scale(1.05)}}
-.orb{position:absolute;left:50%;top:46%;width:0;height:0}
-.orb .b{position:absolute;display:grid;place-items:center;border-radius:50%;box-shadow:inset 0 2px 0 rgba(255,255,255,.35),0 8px 24px rgba(0,0,0,.35)}
-.orb.o1{animation:lgspin 26s linear infinite}.orb.o2{animation:lgspin 38s linear infinite reverse}
-.orb.o1 .b{animation:lgspin 26s linear infinite reverse}.orb.o2 .b{animation:lgspin 38s linear infinite}
-.orb .blur{filter:blur(3px);opacity:.75}
-#splash .bar{position:relative;z-index:2;width:min(260px,64vw);margin:0 auto calc(76px + env(safe-area-inset-bottom))}
-#splash .track{height:7px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.4)}
-#splash .fill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#34D399,#5EEAD4,#60A5FA);position:relative;overflow:hidden}
-#splash .fill::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%);transform:translateX(-100%);animation:shim 1.2s linear infinite}
+.gifts{position:absolute;inset:0;z-index:2}
+.gb{position:absolute;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--c) 70%,#fff),var(--c));display:grid;place-items:center;animation:gbf 5s ease-in-out infinite;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.gb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s}
+.gb img.ok{opacity:1}
+.gb span{font-size:3.2vh;line-height:1}
+.gb img.ok+span{display:none}
+.gb.blur{filter:blur(5px);opacity:.7}
+@keyframes gbf{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+.pepe{position:absolute;left:50%;top:48.6%;width:62vw;height:62vw;margin:-31vw 0 0 -31vw;display:grid;place-items:center;animation:herofloat 3.4s ease-in-out infinite;filter:drop-shadow(0 12px 22px rgba(0,0,30,.45))}
+.pepe img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .4s}
+.pepe img.ok{opacity:1}
+.pepe span{font-size:22vw}
+.pepe img.ok+span{display:none}
+@keyframes herofloat{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-10px) rotate(2deg)}}
+#splash .bar{position:absolute;left:50%;bottom:calc(14% + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(260px,66vw);z-index:3}
+#splash .track{height:8px;border-radius:99px;background:rgba(255,255,255,.16);overflow:hidden}
+#splash .fill{height:100%;width:0%;border-radius:99px;background:#fff;position:relative;overflow:hidden}
+#splash .fill::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(120,160,255,.6) 50%,transparent 70%);transform:translateX(-100%);animation:shim 1.2s linear infinite}
 @keyframes shim{to{transform:translateX(100%)}}
 #splash .lbl{display:flex;justify-content:space-between;margin-top:9px;font-size:12.5px;color:rgba(255,255,255,.7);font-weight:600}
 </style>
@@ -391,9 +394,9 @@ nav .lock svg{width:9px;height:9px;stroke:#fff;stroke-width:2.2;fill:none}
 <header id="top" hidden><div class="in" id="tb"></div>
   <div class="binfo" id="binfo"><div class="bt"><b>Sotish · Sotib olish</b><span>Ijara · Bo'lib to'lash</span></div><img id="bpic" alt="" src="/botpic" onerror="this.style.display='none'"></div></header>
 <div id="splash" role="status" aria-live="polite">
-  <div class="top"><div class="lg"><i class="core"></i><i class="ring"></i></div><h1>NFT BOZORI <span>OCHIQ</span></h1></div>
-  <div class="stage"><div class="hero">🎁</div>
-    <div class="orb o1"><div class="b" style="width:64px;height:64px;font-size:35px;left:-120px;top:-150px;margin:-32px 0 0 -32px;background:linear-gradient(135deg,#a855f7,#ec4899)">🎁</div><div class="b" style="width:56px;height:56px;font-size:30px;left:130px;top:-120px;margin:-28px 0 0 -28px;background:linear-gradient(135deg,#38bdf8,#6366f1)">💎</div><div class="b" style="width:50px;height:50px;font-size:27px;left:-150px;top:20px;margin:-25px 0 0 -25px;background:linear-gradient(135deg,#fbbf24,#f59e0b)">🌙</div><div class="b" style="width:46px;height:46px;font-size:25px;left:150px;top:40px;margin:-23px 0 0 -23px;background:linear-gradient(135deg,#fde047,#f97316)">⭐</div><div class="b" style="width:54px;height:54px;font-size:29px;left:-70px;top:150px;margin:-27px 0 0 -27px;background:linear-gradient(135deg,#f472b6,#a78bfa)">🍭</div><div class="b" style="width:52px;height:52px;font-size:28px;left:90px;top:150px;margin:-26px 0 0 -26px;background:linear-gradient(135deg,#34d399,#0ea5e9)">🏆</div></div><div class="orb o2"><div class="b blur" style="width:44px;height:44px;font-size:24px;left:-60px;top:-205px;margin:-22px 0 0 -22px;background:linear-gradient(135deg,#fb923c,#f43f5e)">🍦</div><div class="b blur" style="width:42px;height:42px;font-size:23px;left:-185px;top:-60px;margin:-21px 0 0 -21px;background:linear-gradient(135deg,#f9a8d4,#e879f9)">💝</div><div class="b blur" style="width:40px;height:40px;font-size:22px;left:190px;top:-35px;margin:-20px 0 0 -20px;background:linear-gradient(135deg,#818cf8,#22d3ee)">🚀</div><div class="b blur" style="width:36px;height:36px;font-size:19px;left:60px;top:-210px;margin:-18px 0 0 -18px;background:linear-gradient(135deg,#fda4af,#fb7185)">🎀</div></div></div>
+  <div class="glow"></div><div class="sp"><s style="left:30%;top:27%;width:14px;height:14px;animation-delay:-0s"></s><s style="left:10%;top:38%;width:22px;height:22px;animation-delay:-1s"></s><s style="left:5%;top:59%;width:14px;height:14px;animation-delay:-2s"></s><s style="left:92%;top:57%;width:12px;height:12px;animation-delay:-0.5s"></s><s style="left:69%;top:56%;width:14px;height:14px;animation-delay:-1.5s"></s><s style="left:87%;top:32%;width:10px;height:10px;animation-delay:-2.2s"></s><s style="left:72%;top:66%;width:26px;height:26px;animation-delay:-0.8s"></s><s style="left:46%;top:75%;width:12px;height:12px;animation-delay:-1.2s"></s></div>
+  <div class="top"><div class="lg"><i></i></div><h1>NFT BOZORI <span>OCHIQ</span></h1></div>
+  <div class="gifts"><div class="gb blur" style="left:5.56%;top:27.78%;width:25.56vw;height:25.56vw;margin:-12.78vw 0 0 -12.78vw;--c:#6bb6ff;animation-delay:-0.0s"><img alt="" data-slugs="miragelamp-1"><span>🪔</span></div><div class="gb" style="left:49.31%;top:31.14%;width:20.28vw;height:20.28vw;margin:-10.14vw 0 0 -10.14vw;--c:#ec4899;animation-delay:-0.7s"><img alt="" data-slugs="toybear-1,lovebear-1"><span>🧸</span></div><div class="gb" style="left:92.36%;top:28.62%;width:26.67vw;height:26.67vw;margin:-13.33vw 0 0 -13.33vw;--c:#f0506e;animation-delay:-1.4s"><img alt="" data-slugs="preciouspeach-1,iongem-1"><span>💎</span></div><div class="gb" style="left:75.83%;top:37.02%;width:13.06vw;height:13.06vw;margin:-6.53vw 0 0 -6.53vw;--c:#5aa9f5;animation-delay:-2.1s"><img alt="" data-slugs="heartlocket-1"><span>💙</span></div><div class="gb" style="left:22.92%;top:36.63%;width:11.39vw;height:11.39vw;margin:-5.69vw 0 0 -5.69vw;--c:#34d399;animation-delay:-2.8s"><img alt="" data-slugs="lolpop-1"><span>🍭</span></div><div class="gb" style="left:12.08%;top:48.77%;width:18.61vw;height:18.61vw;margin:-9.31vw 0 0 -9.31vw;--c:#e0a82e;animation-delay:-3.5s"><img alt="" data-slugs="heroichelmet-1"><span>🛡️</span></div><div class="gb blur" style="left:22.64%;top:60.92%;width:14.44vw;height:14.44vw;margin:-7.22vw 0 0 -7.22vw;--c:#a855f7;animation-delay:-4.2s"><img alt="" data-slugs="chillflame-1"><span>🔥</span></div><div class="gb" style="left:75.83%;top:60.85%;width:12.78vw;height:12.78vw;margin:-6.39vw 0 0 -6.39vw;--c:#f0506e;animation-delay:-4.9s"><img alt="" data-slugs="instantramen-1"><span>🍜</span></div><div class="gb" style="left:49.17%;top:65.96%;width:20.28vw;height:20.28vw;margin:-10.14vw 0 0 -10.14vw;--c:#6b86c9;animation-delay:-5.6s"><img alt="" data-slugs="khabibspapakha-1,papakha-1,khabibpapakha-1"><span>🎩</span></div><div class="gb" style="left:5.56%;top:69.32%;width:18.33vw;height:18.33vw;margin:-9.17vw 0 0 -9.17vw;--c:#d946ef;animation-delay:-6.3s"><img alt="" data-slugs="durovscap-1"><span>🧢</span></div><div class="gb" style="left:92.78%;top:68.99%;width:23.61vw;height:23.61vw;margin:-11.81vw 0 0 -11.81vw;--c:#4aa3e8;animation-delay:-7.0s"><img alt="" data-slugs="icecream-1,lunarsnake-1"><span>🍦</span></div><div class="pepe"><img alt="" data-slugs="plushpepe-1" data-big="1"><span>🐸</span></div></div>
   <div class="bar"><div class="track"><div class="fill" id="spf"></div></div><div class="lbl"><span id="spt">Yuklanmoqda…</span><span id="spp">0%</span></div></div>
 </div>
 <div id="app"><div class="spin">Yuklanmoqda…</div></div>
@@ -409,6 +412,18 @@ nav .lock svg{width:9px;height:9px;stroke:#fff;stroke-width:2.2;fill:none}
 <script>
 const tg = window.Telegram && Telegram.WebApp;
 
+
+(function splashImages() {
+  const base = "https://nft.fragment.com/gift/";
+  document.querySelectorAll("#splash img[data-slugs]").forEach(img => {
+    const list = img.dataset.slugs.split(",").flatMap(s => img.dataset.big ? [s + ".webp", s + ".medium.jpg"] : [s + ".medium.jpg", s + ".small.jpg", s + ".webp"]);
+    let i = 0;
+    const next = () => { if (i >= list.length) return; img.src = base + list[i++]; };
+    img.onload = () => img.classList.add("ok");
+    img.onerror = next;
+    next();
+  });
+})();
 // ===== Ochilish oynasi: haqiqiy yuklanish jarayoni =====
 const splash = (() => {
   const g = id => document.getElementById(id), el = g("splash"), f = g("spf"), tx = g("spt"), pc = g("spp");
