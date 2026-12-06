@@ -20,7 +20,7 @@ from aiogram.types import (CallbackQuery, ChatJoinRequest, ContentType, ErrorEve
 from sqlalchemy import select
 
 import config
-from db import (JoinRequest, Nft, Request, Session, Transaction, User,
+from db import (CUR_NAMES, cur_is_off, off_currencies, JoinRequest, Nft, Request, Session, Transaction, User,
                  UserItem, change_balance, get_or_create_user, get_setting,
                  get_str_setting, get_user, pay_referral, set_setting)
 from admins import admin_ids, check_admin, is_admin
@@ -536,18 +536,19 @@ async def nft_view(c: CallbackQuery):
         return await c.answer("Bu NFT sotilgan yoki mavjud emas", show_alert=True)
     jc = j_cost(n.price_uzs, await get_setting("j_uzs"))
     tc = ton_cost(n.price_uzs, await get_setting("ton_uzs"))
+    off = await off_currencies()
     rows = []
     if n.price_uzs > 0:
         rows.append([InlineKeyboardButton(text=f"{fmt(n.price_uzs)} so'm bilan", callback_data=f"nft:b:uzs:{nid}")])
-    if jc > 0:
+    if jc > 0 and "j" not in off:
         rows.append([InlineKeyboardButton(text=f"{fmt(jc)} J🧧 bilan", callback_data=f"nft:b:j:{nid}")])
-    if tc > 0:
+    if tc > 0 and "ton" not in off:
         rows.append([InlineKeyboardButton(text=f"{fmt_ton(tc)} TON bilan", callback_data=f"nft:b:ton:{nid}")])
-    if n.price_stars > 0:
+    if n.price_stars > 0 and "stars" not in off:
         rows.append([InlineKeyboardButton(text=f"{n.price_stars} ⭐ bilan", callback_data=f"nft:b:stars:{nid}")])
     rows.append([InlineKeyboardButton(text="⬅️ Orqaga", callback_data="nft:list")])
     kb = InlineKeyboardMarkup(inline_keyboard=rows)
-    cap = nft_card_text(n, jc, tc=tc)
+    cap = nft_card_text(n, jc, tc=None if "ton" in off else tc)
     if n.photo_file_id:
         try:
             await c.message.delete()
@@ -569,6 +570,8 @@ async def purchase_nft(u: User, nft_id: int, cur: str) -> dict:
     cur = (cur or "").lower()
     if cur not in ("uzs", "stars", "j", "ton"):
         raise BuyError("Noto'g'ri valyuta")
+    if await cur_is_off(cur):
+        raise BuyError(f"❌ {CUR_NAMES.get(cur, cur)} bilan sotib olish vaqtincha o'chirilgan")
     stars_rate, j_rate = await get_setting("stars_uzs"), await get_setting("j_uzs")
     ton_rate, ref_pct = await get_setting("ton_uzs"), await get_setting("ref_nft_pct")
     seller_tg, ref_info = None, None
@@ -728,12 +731,15 @@ async def rate_uzs(cur: str) -> Decimal:
 async def m_topup(c: CallbackQuery):
     if not await guard(c):
         return
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="💳 Karta (0%)", callback_data="tp:card")],
-        [InlineKeyboardButton(text="⭐ Telegram Stars (0%)", callback_data="tp:stars")],
-        [InlineKeyboardButton(text="🪙 TON / Gram (0%)", callback_data="tp:ton")],
-        [InlineKeyboardButton(text="🎁 NFT qo'shish (0%)", callback_data="m:nftadd")],
-        [InlineKeyboardButton(text="⬅️ Orqaga", callback_data="m:main")]])
+    off = await off_currencies()
+    rows = [[InlineKeyboardButton(text="💳 Karta (0%)", callback_data="tp:card")]]
+    if "stars" not in off:
+        rows.append([InlineKeyboardButton(text="⭐ Telegram Stars (0%)", callback_data="tp:stars")])
+    if "ton" not in off:
+        rows.append([InlineKeyboardButton(text="🪙 TON / Gram (0%)", callback_data="tp:ton")])
+    rows += [[InlineKeyboardButton(text="🎁 NFT qo'shish (0%)", callback_data="m:nftadd")],
+             [InlineKeyboardButton(text="⬅️ Orqaga", callback_data="m:main")]]
+    kb = InlineKeyboardMarkup(inline_keyboard=rows)
     await edit_or_send(c, "💳 To'ldirish usulini tanlang — <b>hech qanday komissiya yo'q</b>:", kb)
 
 
@@ -742,6 +748,8 @@ async def tp_method(c: CallbackQuery, state: FSMContext):
     if not await guard(c):
         return
     method = c.data.split(":")[1]
+    if await cur_is_off(method):
+        return await c.answer("Bu usul vaqtincha o'chirilgan", show_alert=True)
     await state.update_data(method=method)
     if method == "card":
         await state.set_state(S.topup_amount)
@@ -925,7 +933,7 @@ KINDS = {"topup": "To'ldirish", "withdraw": "Yechish", "buy_nft": "NFT xarid", "
          "buy_uc": "UC xarid", "convert": "Almashtirish", "refund": "Qaytarildi", "admin": "Admin o'zgartirdi",
          "uc_order": "UC buyurtma", "ref": "Referal foyda", "bonus": "Bonus",
          "topup_rejected": "To'ldirish bekor qilindi", "sell_nft": "NFT sotildi", "nft_fee": "NFT chiqarish komissiyasi",
-         "shop": "Stars / Premium xarid"}
+         "shop": "Stars / Premium xarid", "nft_sell_bot": "NFT botga sotildi"}
 
 
 def fmt_tx(t) -> str:

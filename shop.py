@@ -15,7 +15,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 from admins import admin_ids
 from bot import bot, dp, edit_or_send, fmt, fmt_ton, guard
-from db import Request, Session, User, change_balance, get_setting, get_user
+from db import CUR_NAMES, cur_is_off, off_currencies, Request, Session, User, change_balance, get_setting, get_user
 from gifts import lookup_profile, norm_username
 
 log = logging.getLogger(__name__)
@@ -82,6 +82,8 @@ async def place_order(u: User, kind: str, qty: int, username: str, pay: str) -> 
         raise ShopError("Username noto'g'ri. Masalan: @durov (kamida 5 belgi)")
     q = await quote(kind, int(qty))
     pay = (pay or "").lower()
+    if await cur_is_off(pay):
+        raise ShopError(f"{CUR_NAMES.get(pay, pay)} bilan to'lash vaqtincha o'chirilgan")
     if pay == "ton":
         cur, amount = "TON", q["ton"]
     elif pay == "uzs":
@@ -232,9 +234,10 @@ async def ask_pay(target, state: FSMContext, u: User):
         await state.clear()
         return await (target.message if isinstance(target, CallbackQuery) else target).answer(f"❌ {e}")
     await state.set_state(None)
-    rows = [[_b(f"💎 TON — {fmt_ton(q['ton'])} (bor: {fmt_ton(u.ton)})", "sh:pay:ton")],
-            [_b(f"🇺🇿 So'm — {fmt(q['uzs'])} (bor: {fmt(u.uzs)})", "sh:pay:uzs")]]
-    if q["stars"]:
+    off = await off_currencies()
+    rows = [] if "ton" in off else [[_b(f"💎 TON — {fmt_ton(q['ton'])} (bor: {fmt_ton(u.ton)})", "sh:pay:ton")]]
+    rows.append([_b(f"🇺🇿 So'm — {fmt(q['uzs'])} (bor: {fmt(u.uzs)})", "sh:pay:uzs")])
+    if q["stars"] and "stars" not in off:
         rows.append([_b(f"⭐ Stars balans — {fmt(q['stars'])} (bor: {fmt(u.stars)})", "sh:pay:stars")])
     rows.append([_b("❌ Bekor qilish", "m:stars")])
     text = f"{what(d['kind'], d['qty'])}\nKimga: <b>@{html.escape(d['to'])}</b>\n\nQanday to'laysiz?"

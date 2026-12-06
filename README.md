@@ -38,6 +38,13 @@
   «⚡ Botga hozir sotish» bossa TON balansga darhol tushadi.
 - **Ijara (vaqtinchalik)**: Fragment tomonidagi yopiq biriktirish funksiyasi kerak — hozircha qo'shilmagan.
 
+## Valyutani o'chirish va «Texnik ishlar»
+- `/cur` — holat, `/cur ton off` — TON ni o'chirish, `/cur ton on` — yoqish (ton | stars | j).
+  O'chirilgan valyuta Mini App va botda hech qayerda ko'rinmaydi (balans, narx, to'ldirish, almashtirish,
+  NFT xaridi, Premium to'lovi), u bilan to'lov serverda ham rad etiladi.
+- Mini App → NFT bo'limi: «Ijara» va «Bo'lib to'lash» (NFT xarid oynasida ham) bosilsa «Texnik ishlar olib
+  borilmoqda» oynasi chiqadi, «Orqaga qaytish» oldingi menyuga qaytaradi.
+
 ## NFT omborini ulash (bir marta)
 NFT qabul qiladigan akkauntda (admin akkaunti, **Telegram Premium** kerak):
 Sozlamalar → Telegram Business → Chatbotlar → bot username'ini yozing → ruxsatlar:

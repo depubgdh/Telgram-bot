@@ -29,7 +29,7 @@ import config
 from admins import admin_ids, check_admin
 from bot import (KINDS, WD, BuyError, bot, create_card_topup, fmt, fmt_ton,
                  is_subscribed, j_cost, notify_purchase, purchase_nft, rate_uzs, ton_cost)
-from db import (Banner, Nft, Request, Session, Transaction, User, UserItem,
+from db import (OFF_MSG, cur_is_off, off_currencies, Banner, Nft, Request, Session, Transaction, User, UserItem,
                 change_balance, get_setting, get_user, pay_referral)
 
 from gifts import (GiftError, lookup_profile, norm_username, profile_photo, public_info,  # noqa: E402
@@ -204,6 +204,7 @@ async def me(x_init_data: str = Header(...)):
         "uc_packs": [{"qty": q, "price": int(rates["uc_uzs"] * q)} for q in UC_PACKS],
         "friends": {"count": friends, "link": link, "earner": bool(u.earner)},
         "shop": await shop_prices(),
+        "off": sorted(await off_currencies()),
         "vault": {**await vault_info(), "ton_wallet": config.TON_WALLET, "my_wallet": await tonin.user_wallet(u.tg_id)},
         "nft_fee": {"ton": fmt_ton((await withdraw_fee())[0]), "uzs": (await withdraw_fee())[1]},
     }
@@ -415,6 +416,7 @@ async def items(x_init_data: str = Header(...)):
         ids = [x for it in rows for x in (it.nft_id, it.listing_nft_id) if x]
         nmap = {n.id: n for n in (await s.execute(select(Nft).where(Nft.id.in_(ids)))).scalars().all()} if ids else {}
     out = []
+    ton_off = await cur_is_off("ton")
     for it in rows:
         src = nmap.get(it.nft_id)
         link = it.link or (src.link if src else "") or ""
@@ -426,7 +428,7 @@ async def items(x_init_data: str = Header(...)):
         else:
             thumb = f"/thumb/{it.nft_id}" if it.nft_id and it.photo_file_id else ""
             anim = f"/anim/{it.nft_id}" if src and has_anim(src.media, src.link) else ""
-        off = await tonin.offer_for(it.title) if (it.slug and (it.gift_status or "owned") == "owned") else None
+        off = await tonin.offer_for(it.title) if (it.slug and (it.gift_status or "owned") == "owned" and not ton_off) else None
         out.append({"id": it.id, "title": it.title, "nft_id": it.nft_id, "offer": {"floor": off[0], "ton": off[1], "pct": off[2]} if off else None, "photo": bool(it.photo_file_id),
                     "kind": media_kind(it.media), "lines": strip_tags(it.card_text)[1:], "paid": it.paid,
                     "date": f"{it.created_at:%d.%m.%Y}", "gift_status": it.gift_status or "owned", "gift_to": it.gift_to or "",
@@ -633,6 +635,8 @@ async def convert(body: ConvIn, x_init_data: str = Header(...)):
     a, b = body.a.upper(), body.b.upper()
     if a not in CURS or b not in CURS or a == b:
         raise HTTPException(400, "Noto'g'ri yo'nalish")
+    if await cur_is_off(a) or await cur_is_off(b):
+        raise HTTPException(400, OFF_MSG)
     amt = to_dec(body.amount)
     amt = amt.quantize(Decimal("0.000000001")) if a == "TON" else Decimal(int(amt))
     if amt <= 0:
@@ -749,6 +753,8 @@ class TonIn(BaseModel):
 async def topup_ton(body: TonIn, x_init_data: str = Header(...)):
     """TON yuborilganini bildiradi: admin tasdiqlasa hisobga tushadi, rad etsa tarixda 'bekor qilindi' bo'ladi."""
     u = await auth(x_init_data, write=True)
+    if await cur_is_off("ton"):
+        raise HTTPException(400, OFF_MSG)
     if not config.TON_WALLET:
         raise HTTPException(400, "TON manzil hali sozlanmagan")
     amt = to_dec(body.amount).quantize(Decimal("0.0001"))
@@ -787,6 +793,8 @@ class StarsIn(BaseModel):
 async def topup_stars(body: StarsIn, x_init_data: str = Header(...)):
     """Telegram Stars hisob-fakturasi havolasini yaratadi; to'lov botdagi 'successful_payment' orqali hisobga tushadi."""
     u = await auth(x_init_data, write=True)
+    if await cur_is_off("stars"):
+        raise HTTPException(400, OFF_MSG)
     if body.amount < 1 or body.amount > 100000:
         raise HTTPException(400, "Miqdor 1 dan 100000 gacha bo'lsin")
     url = await bot.create_invoice_link(title="Hisobni to'ldirish", description=f"{body.amount} Stars",

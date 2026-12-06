@@ -278,6 +278,25 @@ async def get_str_setting(key: str, default: str = "") -> str:
         return row.value if row and row.value else default
 
 
+CUR_NAMES = {"ton": "TON", "stars": "Stars", "j": "J"}
+
+
+async def off_currencies() -> set[str]:
+    """Admin o'chirib qo'ygan valyutalar: {'ton','stars','j'} ning qismi."""
+    out = set()
+    for k in CUR_NAMES:
+        if (await get_str_setting(f"cur_off_{k}", "0")).strip() == "1":
+            out.add(k)
+    return out
+
+
+async def cur_is_off(cur: str) -> bool:
+    return (cur or "").lower() in await off_currencies()
+
+
+OFF_MSG = "Bu valyuta vaqtincha o'chirilgan"
+
+
 async def get_user(tg_id: int) -> User | None:
     async with Session() as s:
         return (await s.execute(select(User).where(User.tg_id == tg_id))).scalar_one_or_none()

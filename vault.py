@@ -21,7 +21,7 @@ from sqlalchemy import select
 import config
 from admins import admin_ids, check_admin, is_admin
 from bot import back_kb, bot, dp, edit_or_send, fmt, fmt_ton, guard
-from db import (Nft, Session, User, UserItem, VaultGift, get_setting,
+from db import (off_currencies, Nft, Session, User, UserItem, VaultGift, get_setting,
                 get_str_setting, get_user, set_setting)
 
 log = logging.getLogger(__name__)
@@ -335,6 +335,8 @@ async def offer_panel(iid: int, u: User):
     if not it or it.user_id != u.id:
         return None
     off = await tonin.offer_for(it.title)
+    if off and "ton" in await off_currencies():
+        off = None
     rate = await get_setting("ton_uzs")
     lines = [f"💰 <b>{html.escape(it.title)}</b> — sotish\n"]
     rows = []
@@ -388,7 +390,9 @@ async def sell_to_bot(user: User, item_id: int) -> tuple[str, float]:
     """NFT ni botga oxirgi narxning admin belgilagan foiziga sotadi: TON balansga tushadi, NFT ombor egasizga o'tadi."""
     import tonin
     from decimal import Decimal
-    from db import change_balance
+    from db import change_balance, cur_is_off
+    if await cur_is_off("ton"):
+        raise BotSaleError("TON vaqtincha o'chirilgan — botga sotib bo'lmaydi")
     async with Session() as s:
         it = await s.get(UserItem, item_id, with_for_update=True)
         if not it or it.user_id != user.id:

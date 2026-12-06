@@ -68,6 +68,9 @@ DEFAULT_SETTINGS = {
     "prem6_ton": "23.14",      # Telegram Premium 6 oy (TON)
     "prem12_ton": "41.93",     # Telegram Premium 1 yil (TON)
     # ---- NFT ombori
+    "cur_off_ton": "0",        # 1 = TON o'chirilgan (Mini App va botda ko'rinmaydi, to'lov qabul qilinmaydi)
+    "cur_off_stars": "0",      # 1 = Stars o'chirilgan
+    "cur_off_j": "0",          # 1 = J🧧 o'chirilgan
     "buy_offer_pct": "70",     # bot NFT ni «oxirgi narx»ning necha foiziga sotib oladi
     "nft_wd_fee_ton": "0.45",  # har bir NFT ni chiqarib olish komissiyasi (TON)
 }

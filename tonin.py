@@ -22,7 +22,7 @@ from sqlalchemy import select
 import config
 from admins import is_admin
 from bot import back_kb, bot, dp, edit_or_send, fmt_ton, guard
-from db import Session, User, VaultGift, get_setting, get_str_setting, get_user, set_setting
+from db import CUR_NAMES, Session, User, VaultGift, off_currencies, get_setting, get_str_setting, get_user, set_setting
 from vault import _b, _kb, card_text, give_item, notify_admins, pretty
 
 log = logging.getLogger(__name__)
@@ -277,3 +277,21 @@ async def watcher():
         except Exception as e:
             log.warning("TON hamyonni tekshirib bo'lmadi: %s", e)
         await asyncio.sleep(SCAN_EVERY)
+
+
+# ------------------------------------------------------------------ valyutani o'chirish/yoqish
+@router.message(Command("cur"))
+async def cmd_cur(m: Message):
+    """/cur — holat; /cur ton off — TON ni o'chirish; /cur ton on — yoqish (ton | stars | j)."""
+    if not await is_admin(m.from_user):
+        return
+    p = (m.text or "").lower().split()[1:]
+    if len(p) == 2 and p[0] in CUR_NAMES and p[1] in ("on", "off"):
+        await set_setting(f"cur_off_{p[0]}", "1" if p[1] == "off" else "0")
+    elif p:
+        return await m.answer("Format: <code>/cur ton off</code> yoki <code>/cur ton on</code> (ton | stars | j)")
+    off = await off_currencies()
+    lines = [f"{'⛔ o\'chiq' if k in off else '✅ yoqiq'} — {name}" for k, name in CUR_NAMES.items()]
+    await m.answer("💱 <b>Valyutalar</b>\n\n" + "\n".join(lines) +
+                   "\n\nO'chirilgan valyuta Mini App va botda ko'rinmaydi, u bilan to'lov qabul qilinmaydi.\n"
+                   "O'zgartirish: <code>/cur ton off</code> · <code>/cur ton on</code>")

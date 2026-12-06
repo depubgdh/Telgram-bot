@@ -350,6 +350,9 @@ const S = { me: null, tab: "home", seg: "topup", nfts: [], items: [], hist: [], 
             f: { sort: "price_asc", q: "", coll: "", model: "", backdrop: "", symbol: "" } };
 try { const t = new URLSearchParams(location.search).get("tab"); if (["home", "nft", "wallet", "items", "friends"].includes(t)) S.tab = t; } catch (e) {}   // botdagi «Mening buyumlarim» shu yerga olib keladi
 const CUR = {UZS: "So'm", J: "J", STARS: "Stars", TON: "TON"};
+const isOff = c => ((S.me && S.me.off) || []).includes(String(c).toLowerCase());   // admin o'chirgan valyuta
+const curList = () => Object.keys(CUR).filter(c => c === "UZS" || !isOff(c));
+const feeTxt = () => isOff("ton") ? `${fmt(S.me.nft_fee.uzs)} so'm` : `${esc(S.me.nft_fee.ton)} TON`;
 const LOGO = "/static/j.jpg";
 const ICO = { j: "/static/j.jpg", stars: "/static/stars.svg", ton: "/static/ton.svg", uc: "/static/pubg.jpg" };
 const ic = n => ICO[n] ? `<img class="cur ${n === "j" ? "" : "sqr"}" alt="${n}" src="${ICO[n]}">` : `<svg class="cur" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -367,13 +370,13 @@ if (tg) { insets(); ["safeAreaChanged", "contentSafeAreaChanged", "fullscreenCha
 function topBar() {
   const b = S.me.bal, z = S.me.frozen;
   const chip = (k, icon, val, go) => `<div class="tchip">${ic(icon)}<span class="num">${val}</span><button class="plus" data-go="${go}" aria-label="${k} qo'shish"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>`;
-  $("#tb").innerHTML = chip("J", "j", short(b.j), "j") + chip("So'm", "uzs", short(b.uzs), "uzs") + chip("Stars", "stars", short(b.stars), "stars");
+  $("#tb").innerHTML = (isOff("j") ? "" : chip("J", "j", short(b.j), "j")) + chip("So'm", "uzs", short(b.uzs), "uzs") + (isOff("stars") ? "" : chip("Stars", "stars", short(b.stars), "stars"));
   $("#top").hidden = false;
   const sp = $("#sup"); sp.hidden = !S.me.support;
   sp.onclick = () => { const u = "https://t.me/" + S.me.support; try { if (tg && tg.openTelegramLink) tg.openTelegramLink(u); else window.open(u, "_blank"); } catch (e) { window.open(u, "_blank"); } };
   document.querySelectorAll("[data-go]").forEach(x => x.onclick = () => {
     const g = x.dataset.go; S.tab = "wallet";
-    if (g === "uzs") S.seg = "topup"; else { S.seg = "cv"; S.cv = ["UZS", g === "j" ? "J" : "STARS"]; }
+    if (g === "uzs") S.seg = "topup"; else { S.seg = "cv"; S.cv = ["UZS", g === "j" ? "J" : "STARS"]; if (!curList().includes(S.cv[1])) S.cv = ["UZS", curList().find(x => x !== "UZS") || "UZS"]; }
     window.scrollTo(0, 0); render();
   });
 }
@@ -466,12 +469,13 @@ function vFriends() {
 }
 function vHome() {
   const b = S.me.bal, f = S.me.friends;
-  const hist = S.hist.length ? S.hist.map(t => `<div class="row"><div>${esc(t.label)}<div class="mute">${esc(t.t)}</div></div>
+  const hl = S.hist.filter(t => !isOff(String(t.cur).toLowerCase()));
+  const hist = hl.length ? hl.map(t => `<div class="row"><div>${esc(t.label)}<div class="mute">${esc(t.t)}</div></div>
       <b class="num ${t.cancel ? "cancelled" : t.pos ? "pos" : "neg"}">${t.cancel ? "✖ " : t.pos ? "+" : "−"}${esc(t.amount)} ${esc(t.cur)}</b></div>`).join("")
     : `<div class="empty">Hozircha amal yo'q. «Hamyon» bo'limidan hisobni to'ldiring.</div>`;
   const wc = (icon, name, v, bg, fit, op) => `<div class="wcard" style="--img:url('${bg}');--fit:${fit || "cover"};--op:${op || .24};--pos:${fit ? "right -18px bottom -18px" : "center"}"><div class="wh">${icon === "uzs" ? `<img class="cards" alt="Humo, Uzcard" src="/static/cards.webp">` : ic(icon)}<span>${name}</span></div><b class="num">${v}</b></div>`;
   const qk = (go, label, path) => `<button data-q="${go}"><svg viewBox="0 0 24 24">${path}</svg>${label}</button>`;
-  return `<div class="wallets">${wc("j", "J", fmt(b.j), "/static/j.jpg")}${wc("stars", "Stars", fmt(b.stars), "/static/stars.svg", "104px", .17)}${wc("uzs", "So'm", fmt(b.uzs), "/static/cards.webp", "128px", .38)}${wc("ton", "TON", esc(b.ton), "/static/ton.svg", "104px", .17)}${wc("uc", "PUBG UC", fmt(b.uc), "/static/pubg.jpg")}</div>
+  return `<div class="wallets">${isOff("j") ? "" : wc("j", "J", fmt(b.j), "/static/j.jpg")}${isOff("stars") ? "" : wc("stars", "Stars", fmt(b.stars), "/static/stars.svg", "104px", .17)}${wc("uzs", "So'm", fmt(b.uzs), "/static/cards.webp", "128px", .38)}${isOff("ton") ? "" : wc("ton", "TON", esc(b.ton), "/static/ton.svg", "104px", .17)}${wc("uc", "PUBG UC", fmt(b.uc), "/static/pubg.jpg")}</div>
     <div class="quick">
       ${qk("topup", "To'ldirish", '<path d="M12 5v14M5 12h14"/>')}
       ${qk("wd", "Yechish", '<path d="M12 19V5M6 11l6-6 6 6"/>')}
@@ -560,8 +564,10 @@ function bindCards(root) {
   root.querySelectorAll("[data-view]").forEach(b => b.onclick = e => { e.stopPropagation(); openGiftLink(b.dataset.view); });
 }
 function vNft() {
-  if (!S.nfts.length) return `<div class="empty">Hozir sotuvda NFT yo'q. Tez orada yangilari qo'shiladi.</div>`;
-  return `<h2>Sotuvdagi NFT</h2>${nftFilters()}<div id="nftgrid">${nftGrid()}</div>`;
+  if (!S.nfts.length) return `<div class="grp"><button type="button" class="mrow" data-rent>${sq("clock", "#38BDF8", "#0284C7")}<span class="t">Ijara<small>NFT ni vaqtincha olish</small></span>${CHEV}</button><button type="button" class="mrow" data-inst>${sq("gift", "#FFB020", "#FF7A00")}<span class="t">Bo'lib to'lash<small>NFT ni qismlarga bo'lib olish</small></span>${CHEV}</button></div><div class="empty">Hozir sotuvda NFT yo'q. Tez orada yangilari qo'shiladi.</div>`;
+  return `<div class="grp"><button type="button" class="mrow" data-rent>${sq("clock", "#38BDF8", "#0284C7")}<span class="t">Ijara<small>NFT ni vaqtincha olish · 3 kundan 4 oygacha</small></span>${CHEV}</button>
+    <button type="button" class="mrow" data-inst>${sq("gift", "#FFB020", "#FF7A00")}<span class="t">Bo'lib to'lash<small>NFT ni qismlarga bo'lib sotib olish</small></span>${CHEV}</button></div>
+    <h2>Sotuvdagi NFT</h2>${nftFilters()}<div id="nftgrid">${nftGrid()}</div>`;
 }
 function vItems() {
   const head = `<button type="button" class="addbtn" data-add>➕ NFT qo'shish</button>
@@ -588,7 +594,7 @@ function openItem(id) {
       <button type="button" class="btn" id="iunl" style="background:var(--field);color:var(--ink)">🚫 Sotuvdan olish</button>`;
   else gs = `${i.vault ? `<div class="st">🔒 Bot omborida xavfsiz saqlanmoqda</div>` : ""}
       <button type="button" class="btn alt" id="isell">💰 Sotuvga qo'yish (0%)</button>
-      <button type="button" class="btn" id="gift">📤 Chiqarib olish · ${esc(fee.ton)} TON</button>`;
+      <button type="button" class="btn" id="gift">📤 Chiqarib olish · ${feeTxt()}</button>`;
   const { bg, close } = sheet(`${itemBox(i)}
     <h3 style="margin:0 0 4px">${esc(i.title)}</h3><div class="attr">${i.lines.map(esc).join("<br>")}</div>
     <div class="mute" style="margin:8px 0">${esc(i.paid)} · ${esc(i.date)}</div>${gs}${i.link ? VIEW_BTN(i.link) : ""}${CLOSE_BTN}`);
@@ -607,7 +613,7 @@ function openSell(i) {
     ${i.offer ? `<div class="st">📈 Oxirgi narx: <b>~${i.offer.floor} TON</b><br>🤖 Bot taklifi (${i.offer.pct}%): <b>${i.offer.ton} TON</b> — darhol balansga</div>
     <button type="button" class="btn" id="sbot" style="margin-bottom:10px">⚡ Botga hozir sotish · ${i.offer.ton} TON</button>` : `<div class="mute" style="margin-bottom:8px">Bu kolleksiya uchun bot taklifi hali yo'q.</div>`}
     <label for="sp">Yoki bozorga qo'ying — narx (so'm)</label><input id="sp" inputmode="numeric" placeholder="350 000" value="${i.listed || ""}" required>
-    <div class="mute" id="spv" style="margin-top:8px">Xaridor so'm, J yoki TON da to'lashi mumkin. Pul to'liq sizga tushadi.</div>
+    <div class="mute" id="spv" style="margin-top:8px">Xaridor ${curList().map(c => CUR[c]).join(", ")} da to'lashi mumkin. Pul to'liq sizga tushadi.</div>
     <button class="btn alt">Sotuvga qo'yish</button>${CLOSE_BTN}`, "form");
   const sb = $("#sbot", bg);
   if (sb) sb.onclick = async () => {
@@ -617,7 +623,7 @@ function openSell(i) {
     catch (er) { sb.disabled = false; toast(er.message, true); }
   };
   const inp = $("#sp", bg), pv = $("#spv", bg);
-  inp.oninput = () => { const v = +inp.value.replace(/\D/g, ""); pv.textContent = v > 0 ? `Sizga tushadi: ${fmt(v)} so'm${r ? ` (≈ ${(v / r).toFixed(2)} TON)` : ""} · komissiya 0%` : "Narxni kiriting"; };
+  inp.oninput = () => { const v = +inp.value.replace(/\D/g, ""); pv.textContent = v > 0 ? `Sizga tushadi: ${fmt(v)} so'm${r && !isOff("ton") ? ` (≈ ${(v / r).toFixed(2)} TON)` : ""} · komissiya 0%` : "Narxni kiriting"; };
   $(".sheet", bg).onsubmit = async e => {
     e.preventDefault(); const btn = $(".btn.alt", bg); btn.disabled = true;
     try { const res = await api("/api/item/list", { method: "POST", body: { item_id: i.id, price: inp.value.replace(/\D/g, "") } }); close(); toast(res.msg); await refresh(true); }
@@ -629,9 +635,9 @@ function openAdd() {
   const v = S.me.vault;
   const { bg, close } = sheet(`<div class="head">${sq("gift", "#C084FC", "#8B3DE8")}<div><b>NFT qo'shish</b><div class="mute">NFT ni botga qanday yuborasiz?</div></div></div>
     <button type="button" class="btn alt" id="addtg">👤 Telegram orqali (sovg'a sifatida)</button>
-    <button type="button" class="btn alt" id="addton" style="margin-top:8px">💎 TON hamyon orqali</button>${CLOSE_BTN}`);
+    ${isOff("ton") ? "" : `<button type="button" class="btn alt" id="addton" style="margin-top:8px">💎 TON hamyon orqali</button>`}${CLOSE_BTN}`);
   $("#addtg", bg).onclick = () => { close(); openAddTg(); };
-  $("#addton", bg).onclick = () => { close(); openAddTon(); };
+  const at = $("#addton", bg); if (at) at.onclick = () => { close(); openAddTon(); };
 }
 function copyBtns(bg) {
   bg.querySelectorAll("[data-cv]").forEach(b => b.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(b.dataset.cv) : Promise.reject()).then(() => toast("Nusxalandi"), () => toast("Nusxalab bo'lmadi", true)));
@@ -661,7 +667,7 @@ function openAddTg() {
     <div class="copy"><span class="num">@${esc(v.username)}</span><button type="button" data-cv="@${esc(v.username)}">Nusxa</button></div>
     <div class="vstep"><i>2</i><div>Yuborishda <b>«Ismimni yashirish»</b> ni yoqmang — bot sizni shu orqali taniydi.</div></div>
     <div class="vstep"><i>3</i><div>1 daqiqa ichida NFT shu «Buyumlar» bo'limida paydo bo'ladi.</div></div>
-    <div class="st">💰 Sotish: cheklovsiz, 0% komissiya<br>📤 Chiqarib olish: ${esc(v.fee_ton)} TON har bir NFT</div>
+    <div class="st">💰 Sotish: cheklovsiz, 0% komissiya<br>📤 Chiqarib olish: ${isOff("ton") ? fmt(S.me.nft_fee.uzs) + " so'm" : esc(v.fee_ton) + " TON"} har bir NFT</div>
     <button type="button" class="btn alt" id="vgo">🎁 @${esc(v.username)} ga o'tish</button>${CLOSE_BTN}`);
   $("#vgo", bg).onclick = () => openLink("https://t.me/" + v.username);
   copyBtns(bg);
@@ -686,7 +692,7 @@ function openGift(i) {
     catch (e) { toast(e.message, true); pick(); }
   };
   function pick() {
-    box.innerHTML = head + `<div class="need">Komissiya: <b>${esc(S.me.nft_fee.ton)} TON</b> (TON yetmasa — ${fmt(S.me.nft_fee.uzs)} so'm)</div><div class="mute" style="margin:10px 0 4px">Sovg'ani qaysi akkauntga yuboramiz?</div>
+    box.innerHTML = head + `<div class="need">Komissiya: ${isOff("ton") ? `<b>${fmt(S.me.nft_fee.uzs)} so'm</b>` : `<b>${esc(S.me.nft_fee.ton)} TON</b> (TON yetmasa — ${fmt(S.me.nft_fee.uzs)} so'm)`}</div><div class="mute" style="margin:10px 0 4px">Sovg'ani qaysi akkauntga yuboramiz?</div>
       ${me ? `<button type="button" class="btn alt" id="gme">👤 O'zimga (@${esc(me)})</button>` : `<div class="need">Telegram'da username'ingiz yo'q, shuning uchun «O'zimga» ishlamaydi.</div>`}
       <label for="gunm">Yoki boshqa odamning username'i</label>
       <input id="gunm" placeholder="@username" autocapitalize="off" autocomplete="off" autocorrect="off" maxlength="60">
@@ -731,7 +737,8 @@ function starIcon() { return `<span class="starA"><img src="/static/stars.svg" a
 function wTopup() {
   const tile = (k, icon, name) => `<button type="button" data-tp="${k}" aria-pressed="${S.tp === k}">${icon}${name}</button>`;
   const card = `<span class="mini"><svg viewBox="0 0 24 24"><rect x="2.500" y="5" width="19" height="14" rx="3"/><path d="M2.500 10h19M6.500 15h4"/></svg></span>`;
-  return `<div class="tp">${tile("stars", ic("stars"), "Stars")}${tile("ton", ic("ton"), "TON")}${tile("card", card, "Karta")}</div>`
+  if (isOff(S.tp)) S.tp = "card";
+  return `<div class="tp">${isOff("stars") ? "" : tile("stars", ic("stars"), "Stars")}${isOff("ton") ? "" : tile("ton", ic("ton"), "TON")}${tile("card", card, "Karta")}</div>`
     + ({ stars: tpStars, ton: tpTon, card: tpCard }[S.tp])();
 }
 function tpCard() {
@@ -798,11 +805,11 @@ function wWd() {
   const w = S.me.withdraw, b = S.me.bal;
   const bal = (icon, name, val) => `<div class="mrow">${icon}<span class="t">${name}</span><span class="v num">${val}</span></div>`;
   const row = k => { const m = w[k]; if (!m) return ""; return `<button type="button" class="mrow" data-wd="${k}">${wdIcon(k)}<span class="t">${esc(m.label)}<small>Minimal: ${fmt(m.min)} ${esc(m.cur === "UZS" ? "so'm" : m.cur)}${m.fee ? ` · komissiya ${m.fee}%` : ""}</small></span>${CHEV}</button>`; };
-  return `<div class="gh">Balanslar</div><div class="grp">${bal(sqi("/static/j.jpg"), "J", fmt(b.j))}${bal(sqi("/static/cards.webp", "pad"), "So'm", fmt(b.uzs))}${bal(sqi("/static/stars.svg"), "Stars", fmt(b.stars))}${bal(sqi("/static/ton.svg"), "TON", esc(b.ton))}${bal(sqi("/static/pubg.jpg"), "PUBG UC", fmt(b.uc))}</div>
+  return `<div class="gh">Balanslar</div><div class="grp">${isOff("j") ? "" : bal(sqi("/static/j.jpg"), "J", fmt(b.j))}${bal(sqi("/static/cards.webp", "pad"), "So'm", fmt(b.uzs))}${isOff("stars") ? "" : bal(sqi("/static/stars.svg"), "Stars", fmt(b.stars))}${isOff("ton") ? "" : bal(sqi("/static/ton.svg"), "TON", esc(b.ton))}${bal(sqi("/static/pubg.jpg"), "PUBG UC", fmt(b.uc))}</div>
     <div class="gh">Yechib olish usuli</div>
     <div class="grp">${["card", "phone"].map(row).join("")}</div>
     <div class="grp"><button type="button" class="mrow" data-q="shop">${sqi("/static/stars.svg")}<span class="t">Stars / Premium<small>O'zingizga yoki do'stingizga · 0% komissiya</small></span>${CHEV}</button>
-      <button type="button" class="mrow" data-go="items">${wdIcon("nft")}<span class="t">NFT chiqarib olish<small>«Buyumlar» bo'limidan · ${esc(S.me.nft_fee.ton)} TON har bir NFT</small></span>${CHEV}</button></div>`;
+      <button type="button" class="mrow" data-go="items">${wdIcon("nft")}<span class="t">NFT chiqarib olish<small>«Buyumlar» bo'limidan · ${feeTxt()} har bir NFT</small></span>${CHEV}</button></div>`;
 }
 // pastga surib yopish: tutqich (yoki sheet tepada turganda istalgan joy) bo'yicha pastga tortilsa yopiladi
 function swipeClose(bg, close) {
@@ -877,7 +884,8 @@ function openWd(k) {
 }
 function wCv() {
   const [a, b] = S.cv, bal = S.me.bal, key = c => ({UZS: "uzs", J: "j", STARS: "stars", TON: "ton"}[c]);
-  const opt = sel => Object.keys(CUR).map(c => `<option value="${c}" ${c === sel ? "selected" : ""}>${CUR[c]}</option>`).join("");
+  if (!curList().includes(a) || !curList().includes(b) || a === b) { S.cv = [curList()[0], curList()[1] || curList()[0]]; return wCv(); }
+  const opt = sel => curList().map(c => `<option value="${c}" ${c === sel ? "selected" : ""}>${CUR[c]}</option>`).join("");
   return `<form id="f-cv" class="card"><label for="ca">Beraman</label><select id="ca">${opt(a)}</select>
     <div class="mute" style="margin-top:5px">Balans: ${a === "TON" ? esc(bal.ton) : fmt(bal[key(a)])}</div>
     <label for="cb">Olaman</label><select id="cb">${opt(b)}</select>
@@ -898,6 +906,7 @@ const COIN = (a, b) => `<svg viewBox="0 0 120 120" aria-hidden="true"><defs><lin
   <ellipse cx="64" cy="64" rx="50" ry="52" fill="${b}"/><circle cx="58" cy="58" r="50" fill="url(#cg${a.slice(1)})"/><circle cx="58" cy="58" r="42" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3"/>
   <path d="M58 26l9.6 19.4 21.4 3.1-15.5 15.1 3.7 21.3L58 74.9 38.8 84.9l3.7-21.3L27 48.5l21.4-3.1z" fill="#fff" transform="rotate(-8 58 58)"/></svg>`;
 function shopCalc() {
+  if (isOff("stars")) S.shop.kind = "premium";
   const sh = S.shop, p = S.me.shop, b = S.me.bal, isS = sh.kind === "stars";
   let ton = 0, uzs = 0, stars = 0, err = "";
   if (isS) {
@@ -905,10 +914,11 @@ function shopCalc() {
     if (q >= p.min && q <= p.max) { const raw = q * p.star_ton; ton = Math.ceil(raw * 100 - 1e-7) / 100; uzs = Math.ceil(raw * p.ton_uzs - 1e-6); stars = q; }
     else err = q ? `Miqdor ${p.min} dan ${fmt(p.max)} gacha` : "Stars miqdorini kiriting";
   } else { const pr = p.premium.find(x => x.months === sh.prem) || p.premium[p.premium.length - 1]; ton = pr.ton; uzs = pr.uzs; }
-  const opts = [["ton", "TON (Gram)", ic("ton"), ton ? `${+ton.toFixed(2)} TON` : "—", parseFloat(b.ton) >= ton, `Balans: ${esc(b.ton)}`],
+  const opts0 = [["ton", "TON (Gram)", ic("ton"), ton ? `${+ton.toFixed(2)} TON` : "—", parseFloat(b.ton) >= ton, `Balans: ${esc(b.ton)}`],
                 ["uzs", "So'm", sqi("/static/cards.webp", "pad").replace('class="sq', 'class="sq" style="width:30px;height:30px;border-radius:8px'), uzs ? `${fmt(uzs)} so'm` : "—", b.uzs >= uzs, `Balans: ${fmt(b.uzs)}`]];
-  if (isS) opts.push(["stars", "Stars balansi", ic("stars"), stars ? `${fmt(stars)} ⭐` : "—", b.stars >= stars, `Balans: ${fmt(b.stars)}`]);
-  if (!opts.some(o => o[0] === sh.pay)) sh.pay = "ton";
+  const opts = opts0.filter(o => !isOff(o[0]));
+  if (isS && !isOff("stars")) opts.push(["stars", "Stars balansi", ic("stars"), stars ? `${fmt(stars)} ⭐` : "—", b.stars >= stars, `Balans: ${fmt(b.stars)}`]);
+  if (!opts.some(o => o[0] === sh.pay)) sh.pay = opts[0].length ? opts[0][0] : "uzs";
   const sel = opts.find(o => o[0] === sh.pay);
   if (!err && !String(sh.to).replace(/^@/, "").trim()) err = "Username kiriting";
   if (!err && !sel[4]) err = "Balansda mablag' yetarli emas";
@@ -926,9 +936,9 @@ function wShop() {
   const body = c.isS
     ? `<input id="sh-q" class="qin" inputmode="numeric" placeholder="Stars miqdori (${p.min} dan ${fmt(p.max)} gacha)" value="${esc(sh.qty)}" autocomplete="off">
        <div class="chips">${p.chips.map(x => `<button type="button" class="chip" data-sq="${x}" aria-pressed="${+sh.qty === x}">⭐ ${fmt(x)}</button>`).join("")}</div>`
-    : `<div class="plans">${p.premium.map(x => `<button type="button" data-pm="${x.months}" aria-pressed="${sh.prem === x.months}"><span class="rd"></span><b>${esc(x.label)}</b><span class="p num">${+x.ton.toFixed(2)} TON</span><span class="mute" style="font-size:12px">${fmt(x.uzs)} so'm</span></button>`).join("")}</div>`;
+    : `<div class="plans">${p.premium.map(x => `<button type="button" data-pm="${x.months}" aria-pressed="${sh.prem === x.months}"><span class="rd"></span><b>${esc(x.label)}</b>${isOff("ton") ? `<span class="p num">${fmt(x.uzs)} so'm</span>` : `<span class="p num">${+x.ton.toFixed(2)} TON</span><span class="mute" style="font-size:12px">${fmt(x.uzs)} so'm</span>`}</button>`).join("")}</div>`;
   return `<div class="shop" style="--glow:${c.isS ? "rgba(255,170,0,.55)" : "rgba(47,140,255,.6)"}">
-    <div class="sk" role="tablist"><button type="button" role="tab" data-sk="stars" aria-selected="${c.isS}">Stars</button><button type="button" role="tab" data-sk="premium" aria-selected="${!c.isS}">Premium</button></div>
+    <div class="sk" role="tablist">${isOff("stars") ? "" : `<button type="button" role="tab" data-sk="stars" aria-selected="${c.isS}">Stars</button>`}<button type="button" role="tab" data-sk="premium" aria-selected="${!c.isS}">Premium</button></div>
     <div class="coin">${c.isS ? COIN("#FFC93C", "#E07B00") : COIN("#4FA8FF", "#1557D6")}</div>
     <div class="card shopc"><h3>Telegram ${c.isS ? "Stars" : "Premium"} sotib olish</h3><div class="sub">O'zingizga yoki do'stlaringizga</div>
       <div class="pays" id="sh-pays">${shopPays(c)}</div>
@@ -977,6 +987,8 @@ function bind() {
   app.querySelectorAll("[data-item]").forEach(b => b.onclick = () => openItem(+b.dataset.item));
   app.querySelectorAll("[data-hist]").forEach(b => b.onclick = openHist);
   app.querySelectorAll("[data-add]").forEach(b => b.onclick = openAdd);
+  app.querySelectorAll("[data-rent]").forEach(b => b.onclick = () => openRent());
+  app.querySelectorAll("[data-inst]").forEach(b => b.onclick = () => openInstallment());
   app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { S.tab = b.dataset.go; window.scrollTo(0, 0); render(); refresh(false); });
   bindShop();
   app.querySelectorAll("[data-uc]").forEach(b => b.onclick = () => { S.uc = +b.dataset.uc; app.querySelectorAll("[data-uc]").forEach(x => x.setAttribute("aria-pressed", +x.dataset.uc === S.uc)); });
@@ -1024,7 +1036,7 @@ function bind() {
   run("#f-uc", () => { if (!S.uc) return Promise.reject(new Error("Avval UC paketini tanlang")); return api("/api/uc", { method: "POST", body: { qty: S.uc, pid: $("#pid").value } }); });
   const ca = $("#ca"), cb = $("#cb");
   if (ca) {
-    const upd = () => { S.cv = [ca.value, cb.value]; if (ca.value === cb.value) { S.cv[1] = ca.value === "UZS" ? "J" : "UZS"; } };
+    const upd = () => { S.cv = [ca.value, cb.value]; if (ca.value === cb.value) { const l = curList(); S.cv[1] = l.find(x => x !== ca.value) || ca.value; } };
     ca.onchange = cb.onchange = () => { upd(); render(); };
     $("#a").oninput = preview; preview();
   }
@@ -1039,6 +1051,18 @@ function preview() {
   p.textContent = "Olasiz: ≈ " + (y === "TON" ? o.toFixed(4) : fmt(Math.floor(o))) + " " + CUR[y];
 }
 
+// «Texnik ishlar» oynasi: Ijara va Bo'lib to'lash hali ishga tushirilmagan. Tugma oldingi menyuga qaytaradi.
+function maintenance(title, then) {
+  const { bg, close } = sheet(`<div style="text-align:center;padding:6px 4px 2px">
+    <div style="font-size:54px;line-height:1.1">🛠</div>
+    <h3 style="margin:8px 0 6px">${esc(title)}</h3>
+    <div class="st" style="margin:0 0 14px"><b>Texnik ishlar olib borilmoqda</b><br>Bu bo'lim tez orada ishga tushadi. Iltimos, keyinroq urinib ko'ring.</div>
+    <button type="button" class="btn alt" id="mback">⬅️ Orqaga qaytish</button></div>`);
+  $("#mback", bg).onclick = () => { close(); if (then) then(); };
+}
+const openRent = () => maintenance("🕒 Ijara (vaqtinchalik)");
+const openInstallment = then => maintenance("💳 Bo'lib to'lash", then);
+
 function openBuy(id) {
   const n = S.nfts.find(x => x.id === id); if (!n) return;
   const b = S.me.bal, bg = document.createElement("div"); bg.className = "sheet-bg";
@@ -1050,8 +1074,9 @@ function openBuy(id) {
     ${rows.length ? `<div class="tbl">${rows.map(r => `<div class="tr"><span class="k">${r[0]}</span><span class="v">${esc(r[1])}</span>${r[2] ? `<span class="p">${esc(String(r[2]).replace(/%+$/, ""))}%</span>` : ""}</div>`).join("")}</div>` : ""}
     <div class="priceh">Narxi va to'lash usuli</div>
     ${n.mine ? `<div class="st">🏷 Bu sizning NFT ingiz. Narxni «Buyumlar» bo'limidan o'zgartirasiz.</div>` : ""}
-    <div class="pay" ${n.mine ? "hidden" : ""}>${opts.filter(o => !/^0(\.0+)? /.test(o[1])).map(o => `<button data-c="${o[0]}" ${o[2] ? "" : "disabled"}><span>${o[1]}</span><span>${o[2] ? "To'lash" : "Balans yetmaydi"}</span></button>`).join("")}</div>
+    <div class="pay" ${n.mine ? "hidden" : ""}>${opts.filter(o => !/^0(\.0+)? /.test(o[1]) && !isOff(o[0])).map(o => `<button data-c="${o[0]}" ${o[2] ? "" : "disabled"}><span>${o[1]}</span><span>${o[2] ? "To'lash" : "Balans yetmaydi"}</span></button>`).join("")}</div>
     ${S.me.is_admin && n.link ? VIEW_BTN(n.link) : ""}
+    <button type="button" class="btn alt" id="inst" ${n.mine ? "hidden" : ""} style="margin-bottom:8px">💳 Bo'lib to'lash</button>
     <button class="btn" id="x" style="background:var(--field);color:var(--ink)">Yopish</button></div>`;
   document.body.appendChild(bg);
   initLottie(bg);
@@ -1060,6 +1085,7 @@ function openBuy(id) {
   swipeClose(bg, close);
   $("#shr", bg).onclick = () => shareNft(n);
   $("#x", bg).onclick = close;
+  $("#inst", bg).onclick = () => { close(); openInstallment(); };   // Orqaga bosilsa NFT ro'yxatiga qaytadi
   bg.querySelectorAll("[data-view]").forEach(b => b.onclick = () => openGiftLink(b.dataset.view));
   bg.querySelectorAll("[data-c]").forEach(btn => btn.onclick = async () => {
     bg.querySelectorAll("button").forEach(x => x.disabled = true);
