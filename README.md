@@ -51,6 +51,13 @@ Post: sovg'aning o'zi **GIF** (Fragment animatsiyasi), Nomi / Bo'lib to'lashga /
 Egasi qatorlari, SOTIB OLISH | KANAL havolalari va tagida tugmalar (Mini App, Egasi, Kanal). Sotilsa
 «❌ SOTILDI». Premium emoji: o'z namuna postingizni (10 ta Premium emoji) botga yuboring — emojilar o'rniga qo'yiladi.
 
+## Mini App menyusi
+NFT (birinchi) · Hamyon · Buyumlar · Profil (oxirgi). Tepada chapda so'm balansi, o'ngda bot haqida va bot rasmi.
+Profil: do'stlarni taklif etish, supportga yozish, ombor kanal, chatga kirish.
+Havolalar: `/links kanal https://t.me/...` va `/links chat https://t.me/...`.
+Hamyon: to'ldirish — TON va karta (karta raqami niqoblangan, «Nusxa» to'liq raqamni beradi); yechish — faqat so'm
+(karta/telefon) va PUBG UC (UC shu yerdan ochiladi); Stars / Premium; almashtirish. J va Stars valyutalari ko'rinmaydi.
+
 ## NFT omborini ulash (bir marta)
 NFT qabul qiladigan akkauntda (admin akkaunti, **Telegram Premium** kerak):
 Sozlamalar → Telegram Business → Chatbotlar → bot username'ini yozing → ruxsatlar:

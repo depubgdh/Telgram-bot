@@ -205,6 +205,8 @@ async def me(x_init_data: str = Header(...)):
         "friends": {"count": friends, "link": link, "earner": bool(u.earner)},
         "shop": await shop_prices(),
         "off": sorted(await off_currencies()),
+        "links": {"channel": await tonin.get_str_setting("link_channel", "") or config.CHANNEL_LINK,
+                  "chat": await tonin.get_str_setting("link_chat", "")},
         "vault": {**await vault_info(), "ton_wallet": config.TON_WALLET, "my_wallet": await tonin.user_wallet(u.tg_id)},
         "nft_fee": {"ton": fmt_ton((await withdraw_fee())[0]), "uzs": (await withdraw_fee())[1]},
     }
@@ -276,6 +278,30 @@ async def nft_media(nft_id: int):
 
 _thumb_cache: dict[int, bytes] = {}
 _thumb_miss: set[int] = set()
+
+
+_botpic: dict = {}
+
+
+@app.get("/botpic")
+async def botpic():
+    """Botning profil rasmi (Mini App tepasida ko'rsatiladi)."""
+    if "d" not in _botpic:
+        data = None
+        try:
+            from bot import bot
+            me = await bot.get_me()
+            ph = await bot.get_user_profile_photos(me.id, limit=1)
+            if ph.total_count:
+                f = await bot.get_file(ph.photos[0][-1].file_id)
+                buf = await bot.download_file(f.file_path)
+                data = buf.read()
+        except Exception:
+            data = None
+        _botpic["d"] = data
+    if not _botpic["d"]:
+        raise HTTPException(404, "yo'q")
+    return Response(_botpic["d"], media_type="image/jpeg", headers={"Cache-Control": "public, max-age=3600"})
 
 
 @app.get("/thumb/{nft_id}")

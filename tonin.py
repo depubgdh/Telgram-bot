@@ -295,3 +295,17 @@ async def cmd_cur(m: Message):
     await m.answer("💱 <b>Valyutalar</b>\n\n" + "\n".join(lines) +
                    "\n\nO'chirilgan valyuta Mini App va botda ko'rinmaydi, u bilan to'lov qabul qilinmaydi.\n"
                    "O'zgartirish: <code>/cur ton off</code> · <code>/cur ton on</code>")
+
+
+@router.message(Command("links"))
+async def cmd_links(m: Message):
+    """/links channel https://t.me/kanal — Profil bo'limidagi «Ombor kanal»; /links chat https://t.me/chat — «Chatga kirish»."""
+    if not await is_admin(m.from_user):
+        return
+    p = (m.text or "").split()[1:]
+    if len(p) == 2 and p[0].lower() in ("channel", "kanal", "chat") and p[1].startswith(("https://t.me/", "http://t.me/", "t.me/")):
+        key = "link_chat" if p[0].lower() == "chat" else "link_channel"
+        await set_setting(key, p[1] if p[1].startswith("http") else "https://" + p[1])
+        return await m.answer("✅ Saqlandi.")
+    await m.answer("Format:\n<code>/links kanal https://t.me/kanal_nomi</code>\n<code>/links chat https://t.me/chat_nomi</code>\n\n"
+                   f"Hozir: kanal — {await get_str_setting('link_channel', '—')}, chat — {await get_str_setting('link_chat', '—')}")

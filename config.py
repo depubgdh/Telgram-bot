@@ -70,7 +70,7 @@ DEFAULT_SETTINGS = {
     # ---- NFT ombori
     "cur_off_ton": "0",        # 1 = TON o'chirilgan (Mini App va botda ko'rinmaydi, to'lov qabul qilinmaydi)
     "cur_off_stars": "0",      # 1 = Stars o'chirilgan
-    "cur_off_j": "0",          # 1 = J🧧 o'chirilgan
+    "cur_off_j": "1",          # 1 = J🧧 o'chirilgan
     "buy_offer_pct": "70",     # bot NFT ni «oxirgi narx»ning necha foiziga sotib oladi
     "nft_wd_fee_ton": "0.45",  # har bir NFT ni chiqarib olish komissiyasi (TON)
 }
