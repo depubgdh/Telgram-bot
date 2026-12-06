@@ -281,6 +281,32 @@ _thumb_cache: dict[int, bytes] = {}
 _thumb_miss: set[int] = set()
 
 
+_gimg: dict = {}
+
+
+@app.get("/gimg/{name}")
+async def gimg(name: str):
+    """Fragment'dan haqiqiy sovg'a rasmini olib (keshlab) beradi. name: 'khabibspapakha-1' kabi."""
+    name = re.sub(r"[^a-z0-9\-]", "", name.lower())[:60]
+    if not name:
+        raise HTTPException(404, "yo'q")
+    if name not in _gimg:
+        data = None
+        async with httpx.AsyncClient(timeout=8, follow_redirects=True) as c:
+            for ext in (".medium.jpg", ".webp", ".small.jpg"):
+                try:
+                    r = await c.get(f"https://nft.fragment.com/gift/{name}{ext}")
+                    if r.status_code == 200 and len(r.content) > 500:
+                        data = (r.content, "image/webp" if ext == ".webp" else "image/jpeg")
+                        break
+                except Exception:
+                    pass
+        _gimg[name] = data
+    if not _gimg[name]:
+        raise HTTPException(404, "yo'q")
+    return Response(_gimg[name][0], media_type=_gimg[name][1], headers={"Cache-Control": "public, max-age=86400"})
+
+
 _botpic: dict = {}
 
 
