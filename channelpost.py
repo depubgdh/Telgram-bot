@@ -68,15 +68,8 @@ async def links():
 async def caption(n: Nft, sold: str = "") -> str:
     owner, label, chan = await links()
     off = await off_currencies()
-    price = []
-    if n.price_uzs > 0:
-        price.append(f"{fmt(n.price_uzs)} so'm")
-        rate = await get_setting("ton_uzs")
-        if "ton" not in off and rate:
-            price.append(f"{fmt_ton(n.price_uzs / float(rate))} TON")
-    if n.price_stars > 0 and "stars" not in off:
-        price.append(f"{n.price_stars} ⭐")
-    ptxt = " | ".join(price) or "—"
+    price = [f"{fmt(n.price_uzs)} so'm"] if n.price_uzs > 0 else []
+    ptxt = price[0] if price else "—"
     if sold:
         ptxt = f"<s>{ptxt}</s>  <b>{sold}</b>"
     name, num = split_title(n.title)
@@ -167,18 +160,31 @@ async def kb(n: Nft, closed: bool) -> InlineKeyboardMarkup | None:
     owner, label, chan = await links()
     short = await get_str_setting("ch_app", "")           # BotFather'dagi Mini App qisqa nomi (ixtiyoriy)
     app = f"https://t.me/{me}/{short}?startapp=nft_{n.id}" if short else f"https://t.me/{me}?start=nft_{n.id}"
-    rows = [[InlineKeyboardButton(text="📱 Mini App'da ochish", url=app)]]
+    rows = [[InlineKeyboardButton(text="📱 Mini App'da ochish", url=app, style="primary")]]
     row = []
     if owner:
-        row.append(InlineKeyboardButton(text="👤 Egasi", url=f"https://t.me/{owner}"))
+        row.append(InlineKeyboardButton(text="👤 Egasi", url=f"https://t.me/{owner}", style="success"))
     if chan:
-        row.append(InlineKeyboardButton(text="📢 Kanal", url=chan))
+        row.append(InlineKeyboardButton(text="📢 Kanal", url=chan, style="danger"))
     if row:
         rows.append(row)
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 # ------------------------------------------------------------------ e'lon / yangilash
+async def claim(key: str) -> bool:
+    """Bir NFT ni ikki marta e'lon qilmaslik: kalit bazaga ATOMIK yoziladi (ikkinchi nusxa/jarayon yozolmaydi)."""
+    from sqlalchemy.exc import IntegrityError
+    from db import Setting
+    try:
+        async with Session() as s:
+            s.add(Setting(key=key, value="pending"))
+            await s.commit()
+        return True
+    except IntegrityError:
+        return False
+
+
 async def publish(n: Nft, track: bool = True):
     cid = chat_id(await get_str_setting("ch_id", ""))
     text = await caption(n)
@@ -226,11 +232,23 @@ async def sync_once():
         live = n.active and n.stock > 0
         try:
             if live and not st:
-                await publish(n)
+                if not await claim(key):
+                    continue
+                try:
+                    await publish(n)
+                except Exception:
+                    await set_setting(key, "")   # xato bo'lsa keyingi safar qayta urinadi
+                    raise
             elif live and st.endswith(":closed"):
                 # sotuvdan olinib qayta qo'yilgan — yangi e'lon
-                await set_setting(key, "")
-                await publish(n)
+                await set_setting(key, "pending")
+                try:
+                    await publish(n)
+                except Exception:
+                    await set_setting(key, st)
+                    raise
+            elif st == "pending":
+                continue
             elif not live and st and st.count(":") == 1:
                 mid, hm = st.split(":")
                 label = "❌ SOTILDI" if n.stock <= 0 else "⛔ Sotuvdan olindi"
@@ -243,6 +261,15 @@ async def sync_once():
 
 
 async def watcher():
+    # qayta ishga tushganda yarim qolgan "pending" belgilarni tozalaymiz
+    try:
+        from db import Setting
+        async with Session() as s:
+            for r in (await s.execute(select(Setting).where(Setting.key.like("chpost:%"), Setting.value == "pending"))).scalars():
+                r.value = ""
+            await s.commit()
+    except Exception:
+        log.exception("pending tozalanmadi")
     while True:
         try:
             await sync_once()
@@ -273,7 +300,8 @@ async def cmd_ch(m: Message):
     if not p:
         st = "✅ yoqiq" if await on() else "⛔ o'chiq"
         return await m.answer(f"{HELP}\n\nHolat: {st}\nKanal: <code>{await get_str_setting('ch_id', '—')}</code>\n"
-                              f"Egasi: {await get_str_setting('ch_owner', '—')}")
+                              f"Egasi: {await get_str_setting('ch_owner', '—')}\n"
+                              f"Premium emoji: {sum([1 for k in SLOTS if await get_str_setting(f'cemoji:slot:{k}', '')])}/{len(SLOTS)} o'rnatilgan")
     cmd = p[0].lower()
     rest = " ".join(p[1:])
     if cmd in ("on", "off"):
