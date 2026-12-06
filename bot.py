@@ -804,7 +804,7 @@ async def tp_receipt(m: Message, state: FSMContext):
     await m.answer("✅ Chek adminga yuborildi. Tasdiqlanishini kuting.")
 
 
-async def create_card_topup(tg_id: int, amount: Decimal, file_id: str):
+async def create_card_topup(tg_id: int, amount: Decimal, file_id: str | None = None):
     """Bot ham, Mini App ham shu funksiyani ishlatadi."""
     u = await get_user(tg_id)
     fee = Decimal(0)   # to'ldirish komissiyasiz
@@ -820,9 +820,15 @@ async def create_card_topup(tg_id: int, amount: Decimal, file_id: str):
            f"Summa: {fmt(amount)} so'm | komissiya: {fmt(fee)}\nKartangiz tarixini tekshiring.")
     for a in await admin_ids():
         try:
-            await bot.send_photo(a, file_id, caption=cap, reply_markup=kb)
+            if not file_id:
+                await bot.send_message(a, cap + "\n⚠️ Chek yuborilmagan.", reply_markup=kb)
+                continue
+            try:
+                await bot.send_photo(a, file_id, caption=cap, reply_markup=kb)
+            except Exception:
+                await bot.send_document(a, file_id, caption=cap, reply_markup=kb)
         except Exception:
-            await bot.send_document(a, file_id, caption=cap, reply_markup=kb)
+            pass
 
 
 @router.pre_checkout_query()

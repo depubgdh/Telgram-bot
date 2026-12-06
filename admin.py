@@ -701,6 +701,7 @@ LABELS = {
     "cur_off_ton": "TON o'chirish (1 = o'chiq)",
     "cur_off_stars": "Stars o'chirish (1 = o'chiq)",
     "cur_off_j": "J o'chirish (1 = o'chiq)",
+    "nft_cols": "NFT kartalari bir qatorda (2, 3 yoki 4)",
     "buy_offer_pct": "Bot taklifi: oxirgi narxning % i (NFT sotib olish)",
     "star_ton": "Sotiladigan 1 ⭐ Star narxi (TON)",
     "prem3_ton": "Premium 3 oy narxi (TON)",

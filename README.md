@@ -65,6 +65,12 @@ tanlab «Sotish» bosadi, sovg'alarni ombor akkauntiga yuboradi; bot sovg'a HAQI
 kelishilgan so'mni balansga tushiradi va adminga summani yozadi. Yuborilmasa — hech narsa (taklif 72 soat).
 Foydalanuvchi pulni «Yechish» orqali kartaga so'raydi yoki boshqa NFT sotib oladi.
 
+## Mini App ko'rinishi
+- Orqa fon Telegram uslubida (hamma bo'limda bir xil), panellar shisha ko'rinishida.
+- Pastki menyu: NFT · Ijara 🔒 · Hamyon · Buyumlar · Profil. Menyuni bosib turib sudrasangiz lupa bo'lib, bo'limlar almashadi.
+- NFT bo'limi: Sotib olish | Bo'lib to'lash 🔒, qidiruv, Katalog/Hammasi. Kartalar kattaligi: `/set nft_cols 3` (2, 3 yoki 4).
+- Karta orqali to'ldirishda chek ixtiyoriy.
+
 ## NFT omborini ulash (bir marta)
 NFT qabul qiladigan akkauntda (admin akkaunti, **Telegram Premium** kerak):
 Sozlamalar → Telegram Business → Chatbotlar → bot username'ini yozing → ruxsatlar:

@@ -205,6 +205,7 @@ async def me(x_init_data: str = Header(...)):
         "friends": {"count": friends, "link": link, "earner": bool(u.earner)},
         "shop": await shop_prices(),
         "off": sorted(await off_currencies()),
+        "nft_cols": min(4, max(2, int(await get_setting("nft_cols")))),
         "links": {"channel": await tonin.get_str_setting("link_channel", "") or config.CHANNEL_LINK,
                   "chat": await tonin.get_str_setting("link_chat", "")},
         "vault": {**await vault_info(), "ton_wallet": config.TON_WALLET, "my_wallet": await tonin.user_wallet(u.tg_id)},
@@ -777,23 +778,23 @@ async def uc_order(body: UcIn, x_init_data: str = Header(...)):
 
 # ------------------------------------------------------------------ hisobni to'ldirish (chek)
 @app.post("/api/receipt")
-async def receipt(x_init_data: str = Header(...), amount: int = Form(...), file: UploadFile = File(...)):
+async def receipt(x_init_data: str = Header(...), amount: int = Form(...), file: UploadFile | None = File(None)):
     u = await auth(x_init_data, write=True)
     if amount <= 0 or amount > 1_000_000_000:
         raise HTTPException(400, "Summa noto'g'ri")
     min_amt = int(await get_setting("topup_min"))
     if amount < min_amt:
         raise HTTPException(400, f"Minimal summa {fmt(min_amt)} so'm")
-    content = await file.read()
-    if not content:
-        raise HTTPException(400, "Fayl bo'sh")
+    content = await file.read() if file is not None else b""
     if len(content) > 10 * 1024 * 1024:
         raise HTTPException(400, "Fayl 10 MB dan katta")
-    # faylni bot orqali foydalanuvchining o'ziga yuborib file_id olamiz
-    msg = await bot.send_document(u.tg_id, BufferedInputFile(content, filename=file.filename or "check.jpg"),
-                                  caption="📎 Chek qabul qilindi, admin tekshiradi.")
-    await create_card_topup(u.tg_id, Decimal(amount), msg.document.file_id)
-    return {"ok": True, "msg": "Chek adminga yuborildi. Tasdiqlangach balansingiz to'ladi."}
+    file_id = None
+    if content:   # chek ixtiyoriy: faylni bot orqali foydalanuvchining o'ziga yuborib file_id olamiz
+        msg = await bot.send_document(u.tg_id, BufferedInputFile(content, filename=file.filename or "check.jpg"),
+                                      caption="📎 Chek qabul qilindi, admin tekshiradi.")
+        file_id = msg.document.file_id
+    await create_card_topup(u.tg_id, Decimal(amount), file_id)
+    return {"ok": True, "msg": "So'rov adminga yuborildi. Tasdiqlangach balansingiz to'ladi."}
 
 
 # ------------------------------------------------------------------ TON / Stars bilan to'ldirish
