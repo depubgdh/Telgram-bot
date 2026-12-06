@@ -14,6 +14,7 @@
   --glass:rgba(22,28,60,.62); --glass-line:rgba(160,175,255,.18); --tab-on:#9DB6FF; --tab-bg:rgba(110,130,255,.2);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{--pat:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260' viewBox='0 0 260 260' fill='none' stroke='white' stroke-opacity='.085' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M34 40l4.500 9.500 10.500 1.200-7.800 7 2.200 10.300L34 62.700 24.600 68l2.200-10.300-7.800-7 10.500-1.200z'/><path d='M132 40c-7-11-24-4-17 9 4.500 7.500 17 15 17 15s12.500-7.500 17-15c7-13-10-20-17-9z'/><rect x='200' y='34' width='30' height='25' rx='4'/><path d='M200 44h30M215 34v25M215 34c-6-9-14-2-8 0M215 34c6-9 14-2 8 0'/><circle cx='64' cy='140' r='13'/><circle cx='64' cy='140' r='4.500'/><path d='M138 126l34 11-34 11 7-11z'/><path d='M145 137h14'/><path d='M214 118l-9 24h11l-7 22 20-28h-12l8-18z'/><path d='M36 214c-9 0-13-11-4-15 2-10 17-11 22-2 9-2 13 9 6 15z'/><path d='M126 208q10-15 20 0t20 0'/><path d='M206 206a11 11 0 1 0 .1 0M200 202l12 8M212 202l-12 8'/><path d='M96 84l6 6-6 6-6-6z'/><circle cx='188' cy='92' r='3'/><circle cx='20' cy='112' r='2.500'/><path d='M232 176v10M227 181h10'/></svg>")}
 html,body{margin:0;background:#0a0f1a;color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 body{padding:0 16px calc(120px + env(safe-area-inset-bottom));min-height:100vh;background:transparent}
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
@@ -343,6 +344,36 @@ nav .lock svg{width:9px;height:9px;stroke:#fff;stroke-width:2.2;fill:none}
 .vstep{display:flex;gap:10px;margin:10px 0;font-size:15px}
 .vstep i{flex:none;width:26px;height:26px;border-radius:50%;background:#3552E0;color:#fff;font-style:normal;font-weight:700;display:grid;place-items:center;font-size:14px}
 .mine{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;padding:3px 7px;border-radius:8px}
+
+/* ===== Ochilish oynasi (splash) ===== */
+#splash{position:fixed;inset:0;z-index:100;overflow:hidden;display:flex;flex-direction:column;align-items:center;
+  background:radial-gradient(90% 55% at 50% 38%,#17306b 0%,#0b1330 55%,#070b1a 100%);transition:opacity .5s ease,visibility .5s}
+#splash::before{content:"";position:absolute;inset:0;background:var(--pat) 0 0/260px 260px;opacity:.55;pointer-events:none}
+#splash.hide{opacity:0;visibility:hidden}
+#splash .top{position:relative;z-index:2;margin-top:calc(40px + env(safe-area-inset-top));display:flex;align-items:center;justify-content:center;gap:8px;max-width:100%}
+.lg{position:relative;width:92px;height:92px;flex:none}
+.lg i{position:absolute;inset:0;background:url(/static/logo.png) center/contain no-repeat}
+.lg .ring{-webkit-mask:radial-gradient(circle,transparent 0 36%,#000 37%);mask:radial-gradient(circle,transparent 0 36%,#000 37%);animation:lgspin 7s linear infinite}
+.lg .core{-webkit-mask:radial-gradient(circle,#000 0 36%,transparent 37%);mask:radial-gradient(circle,#000 0 36%,transparent 37%);animation:lgpulse 2.4s ease-in-out infinite}
+@keyframes lgspin{to{transform:rotate(360deg)}}
+@keyframes lgpulse{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.07);filter:brightness(1.25)}}
+#splash h1{margin:0;font-size:23px;letter-spacing:1px;font-weight:900;color:#fff;line-height:1.05;white-space:nowrap}
+#splash h1 span{background:linear-gradient(90deg,#5EEAD4,#86EFAC);-webkit-background-clip:text;background-clip:text;color:transparent}
+#splash .stage{position:relative;z-index:1;flex:1;width:100%;max-width:420px}
+.hero{position:absolute;left:50%;top:46%;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;display:grid;place-items:center;font-size:84px;
+  background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.28),rgba(80,120,255,.25) 60%,rgba(40,70,200,.1));box-shadow:0 0 60px rgba(70,120,255,.55),inset 0 1px 0 rgba(255,255,255,.4);animation:herofloat 3s ease-in-out infinite}
+@keyframes herofloat{0%,100%{transform:translateY(0) rotate(-4deg) scale(1)}50%{transform:translateY(-12px) rotate(4deg) scale(1.05)}}
+.orb{position:absolute;left:50%;top:46%;width:0;height:0}
+.orb .b{position:absolute;display:grid;place-items:center;border-radius:50%;box-shadow:inset 0 2px 0 rgba(255,255,255,.35),0 8px 24px rgba(0,0,0,.35)}
+.orb.o1{animation:lgspin 26s linear infinite}.orb.o2{animation:lgspin 38s linear infinite reverse}
+.orb.o1 .b{animation:lgspin 26s linear infinite reverse}.orb.o2 .b{animation:lgspin 38s linear infinite}
+.orb .blur{filter:blur(3px);opacity:.75}
+#splash .bar{position:relative;z-index:2;width:min(260px,64vw);margin:0 auto calc(76px + env(safe-area-inset-bottom))}
+#splash .track{height:7px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.4)}
+#splash .fill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#34D399,#5EEAD4,#60A5FA);position:relative;overflow:hidden}
+#splash .fill::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%);transform:translateX(-100%);animation:shim 1.2s linear infinite}
+@keyframes shim{to{transform:translateX(100%)}}
+#splash .lbl{display:flex;justify-content:space-between;margin-top:9px;font-size:12.5px;color:rgba(255,255,255,.7);font-weight:600}
 </style>
 </head>
 <body>
@@ -359,6 +390,12 @@ nav .lock svg{width:9px;height:9px;stroke:#fff;stroke-width:2.2;fill:none}
 </defs></svg>
 <header id="top" hidden><div class="in" id="tb"></div>
   <div class="binfo" id="binfo"><div class="bt"><b>Sotish · Sotib olish</b><span>Ijara · Bo'lib to'lash</span></div><img id="bpic" alt="" src="/botpic" onerror="this.style.display='none'"></div></header>
+<div id="splash" role="status" aria-live="polite">
+  <div class="top"><div class="lg"><i class="core"></i><i class="ring"></i></div><h1>NFT BOZORI <span>OCHIQ</span></h1></div>
+  <div class="stage"><div class="hero">🎁</div>
+    <div class="orb o1"><div class="b" style="width:64px;height:64px;font-size:35px;left:-120px;top:-150px;margin:-32px 0 0 -32px;background:linear-gradient(135deg,#a855f7,#ec4899)">🎁</div><div class="b" style="width:56px;height:56px;font-size:30px;left:130px;top:-120px;margin:-28px 0 0 -28px;background:linear-gradient(135deg,#38bdf8,#6366f1)">💎</div><div class="b" style="width:50px;height:50px;font-size:27px;left:-150px;top:20px;margin:-25px 0 0 -25px;background:linear-gradient(135deg,#fbbf24,#f59e0b)">🌙</div><div class="b" style="width:46px;height:46px;font-size:25px;left:150px;top:40px;margin:-23px 0 0 -23px;background:linear-gradient(135deg,#fde047,#f97316)">⭐</div><div class="b" style="width:54px;height:54px;font-size:29px;left:-70px;top:150px;margin:-27px 0 0 -27px;background:linear-gradient(135deg,#f472b6,#a78bfa)">🍭</div><div class="b" style="width:52px;height:52px;font-size:28px;left:90px;top:150px;margin:-26px 0 0 -26px;background:linear-gradient(135deg,#34d399,#0ea5e9)">🏆</div></div><div class="orb o2"><div class="b blur" style="width:44px;height:44px;font-size:24px;left:-60px;top:-205px;margin:-22px 0 0 -22px;background:linear-gradient(135deg,#fb923c,#f43f5e)">🍦</div><div class="b blur" style="width:42px;height:42px;font-size:23px;left:-185px;top:-60px;margin:-21px 0 0 -21px;background:linear-gradient(135deg,#f9a8d4,#e879f9)">💝</div><div class="b blur" style="width:40px;height:40px;font-size:22px;left:190px;top:-35px;margin:-20px 0 0 -20px;background:linear-gradient(135deg,#818cf8,#22d3ee)">🚀</div><div class="b blur" style="width:36px;height:36px;font-size:19px;left:60px;top:-210px;margin:-18px 0 0 -18px;background:linear-gradient(135deg,#fda4af,#fb7185)">🎀</div></div></div>
+  <div class="bar"><div class="track"><div class="fill" id="spf"></div></div><div class="lbl"><span id="spt">Yuklanmoqda…</span><span id="spp">0%</span></div></div>
+</div>
 <div id="app"><div class="spin">Yuklanmoqda…</div></div>
 <nav id="tabs" hidden role="tablist"><div id="npill" aria-hidden="true"></div>
   <button data-t="nft" role="tab"><svg viewBox="0 0 24 24"><path d="M7 4h10l4 5.5L12 20 3 9.5z" fill="currentColor" fill-opacity=".2"/><path d="M3 9.5h18M9.5 4 8 9.5 12 20M14.5 4 16 9.5 12 20"/></svg>NFT</button>
@@ -371,6 +408,22 @@ nav .lock svg{width:9px;height:9px;stroke:#fff;stroke-width:2.2;fill:none}
 
 <script>
 const tg = window.Telegram && Telegram.WebApp;
+
+// ===== Ochilish oynasi: haqiqiy yuklanish jarayoni =====
+const splash = (() => {
+  const g = id => document.getElementById(id), el = g("splash"), f = g("spf"), tx = g("spt"), pc = g("spp");
+  let target = 4, val = 0, done = false, t0 = Date.now();
+  const tick = () => {
+    if (!el) return;
+    const cap = done ? 100 : Math.min(target + 9, 94);        // haqiqiy bosqichlar orasida sekin siljiydi
+    val += (cap - val) * (done ? .22 : .045) + (val < cap ? .05 : 0);
+    if (val > 99.4 && done && Date.now() - t0 > 900) { el.classList.add("hide"); setTimeout(() => el.remove(), 600); return; }
+    f.style.width = val.toFixed(1) + "%"; pc.textContent = Math.min(100, Math.floor(val)) + "%";
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  return { set(p, t) { target = Math.max(target, p); if (t) tx.textContent = t; }, finish() { done = true; tx.textContent = "Tayyor!"; } };
+})();
 if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
 const INIT = tg ? tg.initData : "";
 const $ = (s, r = document) => r.querySelector(s);
@@ -433,14 +486,20 @@ function toast(msg, err) {
 
 async function refresh(all) {
   try {
+    splash.set(10, "Hisob yuklanmoqda…");
     S.me = await api("/api/me"); S.fatal = null;
+    splash.set(38, "Hamyon tayyor");
     if (all || S.tab === "home") S.hist = await api("/api/history");
     if (all || S.tab === "nft") api("/api/psell").then(r => { S.psell = r; if (S.tab === "nft" && !typing() && !document.querySelector(".sheet")) render(); }).catch(() => { S.psell = null; });
+    splash.set(55, "Yangiliklar yuklanmoqda…");
     if (all || S.tab === "nft") { try { S.banners = await api("/api/banners"); } catch (e) {} }
+    splash.set(70, "Sovg'alar yuklanmoqda…");
     if (all || S.tab === "nft" || S.tab === "home") S.nfts = await api("/api/nfts");
+    splash.set(88, "Buyumlar yuklanmoqda…");
     if (all || S.tab === "items") S.items = await api("/api/items");
   } catch (e) { if (!S.me) S.fatal = e.message; else if (all) toast(e.message, true); }
   if (!S.busy && !typing() && !$(".sheet-bg")) render();
+  splash.finish();
 }
 function typing() { const a = document.activeElement; return a && ["INPUT", "SELECT"].includes(a.tagName); }
 
