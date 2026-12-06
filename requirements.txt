@@ -12,3 +12,4 @@ python-dotenv==1.2.4
 # Render / Neon (PostgreSQL) da ishlatsangiz qo'shing:  asyncpg
 asyncpg>=0.31.0
 Pillow>=10
+rlottie-python>=1.3

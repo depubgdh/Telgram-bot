@@ -46,9 +46,10 @@
   borilmoqda» oynasi chiqadi, «Orqaga qaytish» oldingi menyuga qaytaradi.
 
 ## Kanalga avtomatik e'lon
-`/ch kanal @kanal` (bot kanalda admin) → `/ch egasi @username` → `/ch on`. Sotuvga qo'yilgan yangi NFT lar rasm/GIF,
-nomi, narxi, «Egasi» va botdagi havola tugmasi bilan kanalga tushadi; sotilsa «❌ SOTILDI» deb belgilanadi,
-`/ch off` — to'xtatadi. Premium emoji: botga emojini yozib ID oling → `/ch emoji Xmas Stocking ID`.
+`/ch kanal @kanal` (bot kanalda admin) → `/ch egasi @username SAVOL BERISH` → `/ch on`. `/ch` — barcha buyruqlar.
+Post: sovg'aning o'zi **GIF** (Fragment animatsiyasi), Nomi / Bo'lib to'lashga / Ijaraga olish / Sotib olish /
+Egasi qatorlari, SOTIB OLISH | KANAL havolalari va tagida tugmalar (Mini App, Egasi, Kanal). Sotilsa
+«❌ SOTILDI». Premium emoji: o'z namuna postingizni (10 ta Premium emoji) botga yuboring — emojilar o'rniga qo'yiladi.
 
 ## NFT omborini ulash (bir marta)
 NFT qabul qiladigan akkauntda (admin akkaunti, **Telegram Premium** kerak):

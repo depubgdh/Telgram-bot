@@ -9,7 +9,7 @@ import re
 import httpx
 from aiogram import F, Router
 from aiogram.filters import Command, StateFilter
-from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import BufferedInputFile, LinkPreviewOptions, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy import select
 
 import config
@@ -41,42 +41,104 @@ def chat_id(v: str):
 
 
 # ------------------------------------------------------------------ matn va rasm
+SLOTS = ["nom", "nom2", "bolib", "bolib2", "ijara", "ijara2", "sotib", "sotib2", "shop", "kanal"]
+DEFAULT_EMO = {"nom": "🍦", "nom2": "🎁", "bolib": "🗓", "bolib2": "🔹", "ijara": "⏱", "ijara2": "🔹",
+               "sotib": "🛒", "sotib2": "🎁", "shop": "🛒", "kanal": "📢"}
+
+
+async def emo(slot: str) -> str:
+    """Premium emoji (agar admin ID kiritgan bo'lsa), aks holda oddiy emoji."""
+    cid = await get_str_setting(f"cemoji:slot:{slot}", "")
+    ch = DEFAULT_EMO[slot]
+    return f'<tg-emoji emoji-id="{cid}">{ch}</tg-emoji>' if cid else ch
+
+
+def split_title(title: str):
+    m = re.match(r"^(.*?)\s*#\s*(\d+)\s*$", title.strip())
+    return (m.group(1), m.group(2)) if m else (title.strip(), "")
+
+
+async def links():
+    owner = (await get_str_setting("ch_owner", "")).lstrip("@")
+    label = await get_str_setting("ch_owner_label", "SAVOL BERISH")
+    chan = await get_str_setting("ch_link", "")
+    return owner, label, chan
+
+
 async def caption(n: Nft, sold: str = "") -> str:
-    owner = await get_str_setting("ch_owner", "")
-    cid = await get_str_setting(f"cemoji:{coll_key(n.title)}", "") or await get_str_setting("cemoji:default", "")
-    emo = f'<tg-emoji emoji-id="{cid}">🎁</tg-emoji>' if cid else "🎁"
+    owner, label, chan = await links()
     off = await off_currencies()
     price = []
     if n.price_uzs > 0:
         price.append(f"{fmt(n.price_uzs)} so'm")
         rate = await get_setting("ton_uzs")
         if "ton" not in off and rate:
-            price.append(f"≈ {fmt_ton(n.price_uzs / float(rate))} TON")
+            price.append(f"{fmt_ton(n.price_uzs / float(rate))} TON")
     if n.price_stars > 0 and "stars" not in off:
         price.append(f"{n.price_stars} ⭐")
-    lines = [f"{emo} <b>{html.escape(n.title)}</b>", ""]
-    for label, name in (("Model", n.model), ("Orqa fon", n.backdrop), ("Belgi", n.symbol)):
-        if name:
-            lines.append(f"▫️ {label}: <b>{html.escape(name)}</b>")
+    ptxt = " | ".join(price) or "—"
     if sold:
-        lines += ["", f"<b>{sold}</b>"]
-        if price:
-            lines.append(f"<s>💰 {'  |  '.join(price)}</s>")
-    elif price:
-        lines += ["", "💰 " + "  |  ".join(price)]
+        ptxt = f"<s>{ptxt}</s>  <b>{sold}</b>"
+    name, num = split_title(n.title)
+    g = parse_link(n.link or "")
+    nlink = f"https://t.me/nft/{g[0]}-{g[1]}" if g else ""
+    numtxt = (f' <a href="{nlink}">#{num}</a>' if nlink else f" #{num}") if num else ""
+    bolib = await get_str_setting("ch_bolib", "Tez orada")
+    ijara = await get_str_setting("ch_ijara", "Tez orada")
+    me = await bot_username()
+    lines = [
+        f"{await emo('nom')} Nomi : <b>{html.escape(name)}</b>{numtxt} {await emo('nom2')}",
+        f"{await emo('bolib')} Bo'lib to'lashga : {html.escape(bolib)} {await emo('bolib2')}",
+        f"{await emo('ijara')} Ijaraga olish : {html.escape(ijara)} {await emo('ijara2')}",
+        f"{await emo('sotib')} Sotib olish : {ptxt} {await emo('sotib2')}",
+    ]
     if owner:
-        lines += ["", f"👤 Egasi: {html.escape(owner)}"]
-    return "\n".join(lines)
+        lines.append(f'Egasi : <a href="https://t.me/{owner}">{html.escape(label)}</a>')
+    foot = f'{await emo("shop")} <a href="https://t.me/{me}?start=nft_{n.id}">SOTIB OLISH</a>'
+    if chan:
+        foot += f' | {await emo("kanal")} <a href="{chan}">KANAL</a>'
+    return "\n".join(lines) + "\n\n" + foot
+
+
+BG = (17, 20, 26, 255)   # GIF foni (gift animatsiyalari shaffof bo'ladi)
+
+
+def lottie_to_gif(data: str, size: int = 384, max_frames: int = 90) -> bytes:
+    from PIL import Image
+    from rlottie_python import LottieAnimation
+    anim = LottieAnimation.from_data(data)
+    total = anim.lottie_animation_get_totalframe()
+    fps = anim.lottie_animation_get_framerate() or 30
+    step = max(1, round(total / max_frames))
+    frames = []
+    for i in range(0, total, step):
+        fr = anim.render_pillow_frame(frame_num=i, width=size, height=size).convert("RGBA")
+        bg = Image.new("RGBA", fr.size, BG)
+        bg.alpha_composite(fr)
+        frames.append(bg.convert("P", palette=Image.ADAPTIVE, colors=128))
+    out = io.BytesIO()
+    frames[0].save(out, "GIF", save_all=True, append_images=frames[1:], duration=max(20, int(1000 * step / fps)),
+                   loop=0, disposal=2, optimize=False)
+    return out.getvalue()
 
 
 async def media_for(n: Nft):
-    """(bytes, 'gif'|'png') — Fragment rasmi (animatsiyali bo'lsa GIF)."""
+    """(bytes, 'gif'|'png') — sovg'aning O'ZI (Fragment animatsiyasi → GIF); bo'lmasa statik rasm."""
     g = parse_link(n.link or "")
     if not g:
         return None
+    slug = f"{g[0].lower()}-{g[1]}"
     try:
-        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as cl:
-            r = await cl.get(f"https://nft.fragment.com/gift/{g[0].lower()}-{g[1]}.webp")
+        async with httpx.AsyncClient(timeout=25, follow_redirects=True) as cl:
+            r = await cl.get(f"https://nft.fragment.com/gift/{slug}.lottie.json")
+            if r.status_code == 200 and len(r.content) > 100:
+                try:
+                    gif = await asyncio.to_thread(lottie_to_gif, r.text)
+                    if gif and len(gif) < 45_000_000:
+                        return gif, "gif"
+                except Exception:
+                    log.exception("lottie GIF ga o'tmadi")
+            r = await cl.get(f"https://nft.fragment.com/gift/{slug}.webp")
         if r.status_code != 200 or len(r.content) < 100:
             return None
         from PIL import Image
@@ -98,14 +160,26 @@ async def media_for(n: Nft):
 
 
 async def kb(n: Nft, closed: bool) -> InlineKeyboardMarkup | None:
+    """Post tagidagi tugmalar: Mini App, Egasi, Kanal."""
     if closed:
         return None
-    url = f"https://t.me/{await bot_username()}?start=nft_{n.id}"
-    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🛒 Botda ko'rish va sotib olish", url=url)]])
+    me = await bot_username()
+    owner, label, chan = await links()
+    short = await get_str_setting("ch_app", "")           # BotFather'dagi Mini App qisqa nomi (ixtiyoriy)
+    app = f"https://t.me/{me}/{short}?startapp=nft_{n.id}" if short else f"https://t.me/{me}?start=nft_{n.id}"
+    rows = [[InlineKeyboardButton(text="📱 Mini App'da ochish", url=app)]]
+    row = []
+    if owner:
+        row.append(InlineKeyboardButton(text="👤 Egasi", url=f"https://t.me/{owner}"))
+    if chan:
+        row.append(InlineKeyboardButton(text="📢 Kanal", url=chan))
+    if row:
+        rows.append(row)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 # ------------------------------------------------------------------ e'lon / yangilash
-async def publish(n: Nft):
+async def publish(n: Nft, track: bool = True):
     cid = chat_id(await get_str_setting("ch_id", ""))
     text = await caption(n)
     markup = await kb(n, False)
@@ -123,12 +197,13 @@ async def publish(n: Nft):
             msg = await bot.send_photo(cid, n.photo_file_id, caption=text, reply_markup=markup)
             has_media = "1"
         except Exception:
-            msg = await bot.send_message(cid, text, reply_markup=markup)
+            msg = await bot.send_message(cid, text, reply_markup=markup, link_preview_options=LinkPreviewOptions(is_disabled=True))
             has_media = "0"
     else:
-        msg = await bot.send_message(cid, text, reply_markup=markup)
+        msg = await bot.send_message(cid, text, reply_markup=markup, link_preview_options=LinkPreviewOptions(is_disabled=True))
         has_media = "0"
-    await set_setting(f"chpost:{n.id}", f"{msg.message_id}:{has_media}")
+    if track:
+        await set_setting(f"chpost:{n.id}", f"{msg.message_id}:{has_media}")
 
 
 async def mark(n: Nft, mid: int, has_media: str, label: str):
@@ -178,12 +253,16 @@ async def watcher():
 
 # ------------------------------------------------------------------ admin buyruqlari
 HELP = ("📢 <b>Kanal e'lonlari</b>\n\n"
-        "<code>/ch on</code> — yoqish · <code>/ch off</code> — o'chirish\n"
-        "<code>/ch kanal @kanal_nomi</code> (yoki -100… id) — kanalni belgilash (bot kanalda admin bo'lsin)\n"
-        "<code>/ch egasi @username</code> — «Egasi» qatorida chiqadigan nom\n"
-        "<code>/ch emoji Xmas Stocking 5368324170671202286</code> — kolleksiya emojisi (<code>/ch emoji hamma ID</code> — umumiy)\n"
-        "<code>/ch test</code> — sinov xabari\n\n"
-        "Emoji ID olish: botga Premium emojini yozib yuboring — bot ID ni qaytaradi.")
+        "<code>/ch on</code> / <code>/ch off</code> — yoqish / o'chirish\n"
+        "<code>/ch kanal @kanal_nomi</code> — kanal (bot kanalda admin bo'lsin)\n"
+        "<code>/ch egasi @username SAVOL BERISH</code> — «Egasi» havolasi va yozuvi\n"
+        "<code>/ch bolib Mavjud</code> · <code>/ch ijara Mavjud</code> — shu qatorlardagi yozuv (hozir: «Tez orada»)\n"
+        "<code>/ch app qisqa_nom</code> — Mini App qisqa nomi (BotFather → Main App / Direct link), ixtiyoriy\n"
+        "<code>/ch link https://t.me/+xxxx</code> — yopiq kanal havolasi (ochiq kanalda o'zi olinadi)\n"
+        "<code>/ch test</code> — sinov e'loni\n\n"
+        "💎 <b>Premium emoji</b>: o'z namunangizdagi postni (10 ta Premium emoji bilan) botga yuboring — bot "
+        "emojilarni tartib bo'yicha o'rniga qo'yadi: Nomi (2), Bo'lib to'lash (2), Ijara (2), Sotib olish (2), "
+        "SOTIB OLISH (1), KANAL (1).")
 
 
 @router.message(Command("ch"))
@@ -196,36 +275,44 @@ async def cmd_ch(m: Message):
         return await m.answer(f"{HELP}\n\nHolat: {st}\nKanal: <code>{await get_str_setting('ch_id', '—')}</code>\n"
                               f"Egasi: {await get_str_setting('ch_owner', '—')}")
     cmd = p[0].lower()
+    rest = " ".join(p[1:])
     if cmd in ("on", "off"):
         if cmd == "on" and not await get_str_setting("ch_id", ""):
             return await m.answer("Avval kanalni belgilang: <code>/ch kanal @kanal_nomi</code>")
-        if cmd == "on" and not await get_str_setting("ch_owner", ""):
-            await set_setting("ch_owner", f"@{m.from_user.username}" if m.from_user.username else "")
+        if cmd == "on" and not await get_str_setting("ch_owner", "") and m.from_user.username:
+            await set_setting("ch_owner", f"@{m.from_user.username}")
         await set_setting("ch_on", "1" if cmd == "on" else "0")
         return await m.answer("✅ Kanal e'lonlari yoqildi." if cmd == "on" else "⛔ Kanal e'lonlari o'chirildi.")
-    if cmd in ("kanal", "channel") and len(p) > 1:
+    if cmd in ("kanal", "channel") and rest:
         await set_setting("ch_id", p[1])
         try:
             chat = await bot.get_chat(chat_id(p[1]))
             await set_setting("ch_id", str(chat.id))
+            if chat.username:
+                await set_setting("ch_link", f"https://t.me/{chat.username}")
             return await m.answer(f"✅ Kanal: <b>{html.escape(chat.title or p[1])}</b> (<code>{chat.id}</code>)\n"
                                   "Bot kanalda «Xabar yuborish» huquqli admin bo'lishi shart.")
         except Exception as e:
             return await m.answer(f"⚠️ Saqlandi, lekin kanal topilmadi: {html.escape(str(e))}")
-    if cmd in ("egasi", "owner") and len(p) > 1:
+    if cmd in ("egasi", "owner") and rest:
         await set_setting("ch_owner", p[1])
+        if len(p) > 2:
+            await set_setting("ch_owner_label", " ".join(p[2:]))
         return await m.answer(f"✅ Egasi: {html.escape(p[1])}")
-    if cmd == "emoji" and len(p) >= 3 and p[-1].isdigit():
-        name = " ".join(p[1:-1])
-        key = "default" if name.lower() in ("hamma", "default", "all") else coll_key(name)
-        await set_setting(f"cemoji:{key}", p[-1])
-        return await m.answer(f"✅ Emoji saqlandi: {html.escape(name)}")
+    for key, name in (("bolib", "ch_bolib"), ("ijara", "ch_ijara"), ("link", "ch_link"), ("app", "ch_app")):
+        if cmd == key and rest:
+            await set_setting(name, rest)
+            return await m.answer("✅ Saqlandi.")
     if cmd == "test":
         if not await get_str_setting("ch_id", ""):
             return await m.answer("Avval kanalni belgilang.")
+        async with Session() as s:
+            n = (await s.execute(select(Nft).where(Nft.active.is_(True), Nft.stock > 0).limit(1))).scalars().first()
+        if not n:
+            return await m.answer("Sotuvda NFT yo'q — sinash uchun avval bitta qo'ying.")
         try:
-            await bot.send_message(chat_id(await get_str_setting("ch_id", "")), "✅ Sinov: bot kanalga yoza oladi.")
-            return await m.answer("✅ Yuborildi.")
+            await publish(n, track=False)
+            return await m.answer("✅ Sinov e'loni yuborildi.")
         except Exception as e:
             return await m.answer(f"❌ Yuborilmadi: {html.escape(str(e))}")
     await m.answer(HELP)
@@ -233,8 +320,13 @@ async def cmd_ch(m: Message):
 
 @router.message(StateFilter(None), F.entities, F.func(lambda m: m.from_user is not None and any(e.type == "custom_emoji" for e in (m.entities or []))))
 async def emoji_ids(m: Message):
-    """Admin Premium emoji yozsa — uning ID sini qaytaradi."""
+    """Admin Premium emojili xabar yuborsa: 10 ta bo'lsa — shablon emojilari, aks holda ID lar qaytariladi."""
     if not await is_admin(m.from_user):
         return
     ids = [e.custom_emoji_id for e in m.entities if e.type == "custom_emoji"]
-    await m.answer("🆔 Emoji ID:\n" + "\n".join(f"<code>{i}</code>" for i in ids))
+    if len(ids) == len(SLOTS):
+        for slot, i in zip(SLOTS, ids):
+            await set_setting(f"cemoji:slot:{slot}", i)
+        return await m.answer("✅ 10 ta Premium emoji shablonga o'rnatildi. Endi e'lonlar shu emojilar bilan chiqadi.")
+    await m.answer(f"🆔 Emoji ID ({len(ids)} ta, shablon uchun {len(SLOTS)} ta kerak):\n" +
+                   "\n".join(f"<code>{i}</code>" for i in ids))
