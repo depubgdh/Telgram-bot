@@ -442,7 +442,7 @@ async def items(x_init_data: str = Header(...)):
         ids = [x for it in rows for x in (it.nft_id, it.listing_nft_id) if x]
         nmap = {n.id: n for n in (await s.execute(select(Nft).where(Nft.id.in_(ids)))).scalars().all()} if ids else {}
     out = []
-    ton_off = await cur_is_off("ton")
+    rate_uzs = await get_setting("ton_uzs")
     for it in rows:
         src = nmap.get(it.nft_id)
         link = it.link or (src.link if src else "") or ""
@@ -454,8 +454,8 @@ async def items(x_init_data: str = Header(...)):
         else:
             thumb = f"/thumb/{it.nft_id}" if it.nft_id and it.photo_file_id else ""
             anim = f"/anim/{it.nft_id}" if src and has_anim(src.media, src.link) else ""
-        off = await tonin.offer_for(it.title) if (it.slug and (it.gift_status or "owned") == "owned" and not ton_off) else None
-        out.append({"id": it.id, "title": it.title, "nft_id": it.nft_id, "offer": {"floor": off[0], "ton": off[1], "pct": off[2]} if off else None, "photo": bool(it.photo_file_id),
+        off = await tonin.offer_for(it.title) if (it.slug and (it.gift_status or "owned") == "owned") else None
+        out.append({"id": it.id, "title": it.title, "nft_id": it.nft_id, "offer": {"floor": int(off[0] * float(rate_uzs)), "uzs": int(off[1] * float(rate_uzs)), "pct": off[2]} if off else None, "photo": bool(it.photo_file_id),
                     "kind": media_kind(it.media), "lines": strip_tags(it.card_text)[1:], "paid": it.paid,
                     "date": f"{it.created_at:%d.%m.%Y}", "gift_status": it.gift_status or "owned", "gift_to": it.gift_to or "",
                     "thumb": thumb, "anim_url": anim, "listed": listed, "vault": bool(it.slug),
@@ -554,7 +554,33 @@ async def item_sellbot(body: ItemIn, x_init_data: str = Header(...)):
         title, amt = await sell_to_bot(u, body.item_id)
     except BotSaleError as e:
         raise HTTPException(400, str(e))
-    return {"ok": True, "msg": f"✅ {title} botga sotildi: +{amt:g} TON"}
+    return {"ok": True, "msg": f"✅ {title} botga sotildi: +{fmt(amt)} so'm"}
+
+
+@app.get("/api/psell")
+async def psell_list(x_init_data: str = Header(...)):
+    """Foydalanuvchi profilidagi sovg'alar va botning taklif narxlari."""
+    u = await auth(x_init_data)
+    import profsell
+    gifts = await profsell.profile_quotes(u.tg_id)
+    v = await vault_info()
+    return {"gifts": gifts, "total": sum(g.get("uzs", 0) for g in gifts if g["ok"]),
+            "pct": int(await get_setting("buy_offer_pct")), "vault": v}
+
+
+class PSellIn(BaseModel):
+    slugs: list[str]
+
+
+@app.post("/api/psell")
+async def psell_create(body: PSellIn, x_init_data: str = Header(...)):
+    u = await auth(x_init_data, write=True)
+    import profsell
+    try:
+        res = await profsell.create_offers(u, body.slugs[:50])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, **res, "vault": await vault_info()}
 
 
 class WalletIn(BaseModel):

@@ -15,7 +15,7 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:#070B1A;color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-body{padding:0 16px calc(110px + env(safe-area-inset-bottom));min-height:100vh;
+body{padding:0 16px calc(120px + env(safe-area-inset-bottom));min-height:100vh;
   background:radial-gradient(120% 55% at 0% 0%,rgba(37,76,214,.55),transparent 62%),
     radial-gradient(90% 50% at 100% 12%,rgba(124,58,237,.42),transparent 60%),
     radial-gradient(110% 45% at 50% 100%,rgba(20,60,160,.45),transparent 65%),
@@ -43,13 +43,13 @@ button{font:inherit;cursor:pointer}
 .hist .row:last-child{border:0}
 .empty{text-align:center;color:var(--mute);padding:26px 10px}
 
-nav{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:5;
-  display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:6px;border-radius:32px;
+nav{position:fixed;left:30px;right:30px;bottom:calc(22px + env(safe-area-inset-bottom));z-index:5;
+  display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:5px;border-radius:32px;
   background:var(--glass);border:1px solid var(--glass-line);box-shadow:0 10px 32px rgba(0,0,0,.22);
   -webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6)}
 nav[hidden]{display:none}
-nav button{background:none;border:0;color:var(--mute);padding:8px 1px 7px;border-radius:26px;font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:3px;transition:background .2s,color .2s}
-nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav button{background:none;border:0;color:var(--mute);padding:6px 1px 5px;border-radius:26px;font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:3px;transition:background .2s,color .2s}
+nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 nav button[aria-selected="true"]{color:var(--tab-on);background:var(--tab-bg);font-weight:700}
 
 /* tepa qator: Telegram tugmalari orasidagi balans chiplari */
@@ -105,7 +105,7 @@ input,select{width:100%;font:inherit;color:var(--ink);background:var(--field);bo
 .pay button{display:flex;justify-content:space-between;padding:13px;border-radius:12px;border:1px solid var(--line);background:var(--field);color:var(--ink)}
 .pay button:disabled{opacity:.45}
 
-#toast{position:fixed;left:16px;right:16px;bottom:calc(104px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:12px;z-index:20;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(112px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:12px;z-index:20;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}
 #toast.show{opacity:1;transform:none}
 #toast.err{background:var(--neg);color:#fff}
 .spin{text-align:center;padding:40px;color:var(--mute)}
@@ -408,6 +408,7 @@ async function refresh(all) {
   try {
     S.me = await api("/api/me"); S.fatal = null;
     if (all || S.tab === "home") S.hist = await api("/api/history");
+    if (all || S.tab === "nft") api("/api/psell").then(r => { S.psell = r; if (S.tab === "nft" && !typing() && !document.querySelector(".sheet")) render(); }).catch(() => { S.psell = null; });
     if (all || S.tab === "nft") { try { S.banners = await api("/api/banners"); } catch (e) {} }
     if (all || S.tab === "nft" || S.tab === "home") S.nfts = await api("/api/nfts");
     if (all || S.tab === "items") S.items = await api("/api/items");
@@ -558,8 +559,51 @@ function bindCards(root) {
   root.querySelectorAll("[data-view]").forEach(b => b.onclick = e => { e.stopPropagation(); openGiftLink(b.dataset.view); });
 }
 function vNft() {
-  const pre = adsHtml() + shelf("top", "🔥 Top NFT sovg'alar") + shelf("sale", "💸 Skidkadagi NFT sovg'alar");
+  const pre = psellCard() + adsHtml() + shelf("top", "🔥 Top NFT sovg'alar") + shelf("sale", "💸 Skidkadagi NFT sovg'alar");
   return pre + vNftList();
+}
+function psellCard() {
+  const p = S.psell;
+  if (!p) return "";
+  const ok = p.gifts.filter(g => g.ok);
+  if (!p.gifts.length) return "";
+  return `<div class="card" style="background:linear-gradient(135deg,rgba(52,211,153,.18),rgba(5,150,105,.08));margin-bottom:12px">
+    <div class="head">${sq("gift", "#34D399", "#059669")}<div><b>Profilingizdagi sovg'alar: ${p.gifts.length} ta</b>
+      <div class="mute">${ok.length ? `Bot taklifi (${p.pct}%): <b style="color:var(--ink)">${fmt(p.total)} so'm</b>` : "Narxlar hali belgilanmagan"}</div></div></div>
+    ${ok.length ? `<button type="button" class="btn" id="psopen" style="margin-top:10px">💰 Ko'rish va sotish</button>` : ""}</div>`;
+}
+function openPsell() {
+  const p = S.psell, sel = new Set(p.gifts.filter(g => g.ok).map(g => g.slug));
+  const { bg, close } = sheet(`<div class="head">${sq("gift", "#34D399", "#059669")}<div><b>Profildagi sovg'alarni sotish</b><div class="mute">Sotmoqchi bo'lganlarini tanlang</div></div></div>
+    <div class="grp" id="pslist">${p.gifts.map(g => `<label class="mrow" style="${g.ok ? "" : "opacity:.5"}"><input type="checkbox" data-s="${esc(g.slug)}" ${g.ok ? "checked" : "disabled"} style="width:20px;height:20px;margin-right:6px"><span class="t">${esc(g.title)}<small>${g.ok ? `Oxirgi narx ~${fmt(g.floor_uzs)} · ${g.pct}% = <b>${fmt(g.uzs)} so'm</b>` : "narx belgilanmagan"}</small></span></label>`).join("")}</div>
+    <div class="st" id="pstot"></div>
+    <button type="button" class="btn" id="pssell">Sotish</button>${CLOSE_BTN}`);
+  const upd = () => {
+    const t = p.gifts.filter(g => sel.has(g.slug)).reduce((a, g) => a + g.uzs, 0);
+    $("#pstot", bg).innerHTML = `Tanlandi: <b>${sel.size} ta</b> · Jami: <b>${fmt(t)} so'm</b>`; $("#pssell", bg).disabled = !sel.size;
+  };
+  bg.querySelectorAll("[data-s]").forEach(c => c.onchange = () => { c.checked ? sel.add(c.dataset.s) : sel.delete(c.dataset.s); upd(); });
+  upd();
+  $("#pssell", bg).onclick = async () => {
+    const btn = $("#pssell", bg); btn.disabled = true;
+    try {
+      const r = await api("/api/psell", { method: "POST", body: { slugs: [...sel] } });
+      close(); showPsellHow(r);
+    } catch (e) { btn.disabled = false; toast(e.message, true); }
+  };
+}
+function showPsellHow(r) {
+  const v = r.vault || {};
+  const { bg } = sheet(`<div class="head">${sq("gift", "#34D399", "#059669")}<div><b>Endi sovg'alarni yuboring</b><div class="mute">Jami: ${fmt(r.total)} so'm</div></div></div>
+    ${r.gifts.map(g => `<div class="row"><span>${esc(g.title)}</span><b class="num">${fmt(g.uzs)} so'm</b></div>`).join("")}
+    ${v.ready && v.username ? `<div class="vstep"><i>1</i><div>Shu sovg'alarni <b>@${esc(v.username)}</b> akkauntiga sovg'a qilib yuboring (<b>«Ismimni yashirish»</b> ni yoqmang).</div></div>
+    <div class="copy"><span class="num">@${esc(v.username)}</span><button type="button" data-cv="@${esc(v.username)}">Nusxa</button></div>
+    <div class="vstep"><i>2</i><div>Bot sovg'a kelganini tekshiradi va <b>shu zahoti</b> ${fmt(r.total)} so'm balansingizga tushadi.</div></div>
+    <div class="vstep"><i>3</i><div>Pulni «Hamyon → Yechish» orqali kartangizga olasiz yoki boshqa NFT sotib olasiz. Pul tez orada kartangizga o'tkaziladi.</div></div>
+    <div class="st">⏳ Taklif 72 soat amal qiladi. Sovg'a yuborilmasa — hech narsa bo'lmaydi.</div>
+    <button type="button" class="btn alt" id="vgo2">🎁 @${esc(v.username)} ga o'tish</button>` : `<div class="st">⏳ NFT ombori hali ulanmagan. Admin sozlagach shu yerda ishlaydi.</div>`}${CLOSE_BTN}`);
+  copyBtns(bg);
+  const g = $("#vgo2", bg); if (g) g.onclick = () => openLink("https://t.me/" + v.username);
 }
 function vNftList() {
   if (!S.nfts.length) return `<div class="grp"><button type="button" class="mrow" data-rent>${sq("clock", "#38BDF8", "#0284C7")}<span class="t">Ijara<small>NFT ni vaqtincha olish</small></span>${CHEV}</button><button type="button" class="mrow" data-inst>${sq("gift", "#FFB020", "#FF7A00")}<span class="t">Bo'lib to'lash<small>NFT ni qismlarga bo'lib olish</small></span>${CHEV}</button></div><div class="empty">Hozir sotuvda NFT yo'q. Tez orada yangilari qo'shiladi.</div>`;
@@ -608,14 +652,14 @@ function openItem(id) {
 function openSell(i) {
   const r = S.me.rates.ton_uzs;
   const { bg, close } = sheet(`<div class="head">${sq("gift", "#3DDC97", "#0E9F6E")}<div><b>${esc(i.title)}</b><div class="mute">Sotuvga qo'yish — cheklovsiz, 0% komissiya</div></div></div>
-    ${i.offer ? `<div class="st">📈 Oxirgi narx: <b>~${i.offer.floor} TON</b><br>🤖 Bot taklifi (${i.offer.pct}%): <b>${i.offer.ton} TON</b> — darhol balansga</div>
-    <button type="button" class="btn" id="sbot" style="margin-bottom:10px">⚡ Botga hozir sotish · ${i.offer.ton} TON</button>` : `<div class="mute" style="margin-bottom:8px">Bu kolleksiya uchun bot taklifi hali yo'q.</div>`}
+    ${i.offer ? `<div class="st">📈 Oxirgi narx: <b>~${fmt(i.offer.floor)} so'm</b><br>🤖 Bot taklifi (${i.offer.pct}%): <b>${fmt(i.offer.uzs)} so'm</b> — darhol balansga</div>
+    <button type="button" class="btn" id="sbot" style="margin-bottom:10px">⚡ Botga hozir sotish · ${fmt(i.offer.uzs)} so'm</button>` : `<div class="mute" style="margin-bottom:8px">Bu kolleksiya uchun bot taklifi hali yo'q.</div>`}
     <label for="sp">Yoki bozorga qo'ying — narx (so'm)</label><input id="sp" inputmode="numeric" placeholder="350 000" value="${i.listed || ""}" required>
     <div class="mute" id="spv" style="margin-top:8px">Xaridor ${curList().map(c => CUR[c]).join(", ")} da to'lashi mumkin. Pul to'liq sizga tushadi.</div>
     <button class="btn alt">Sotuvga qo'yish</button>${CLOSE_BTN}`, "form");
   const sb = $("#sbot", bg);
   if (sb) sb.onclick = async () => {
-    if (!confirm(`${i.title} ni botga ${i.offer.ton} TON ga sotasizmi?`)) return;
+    if (!confirm(`${i.title} ni botga ${fmt(i.offer.uzs)} so'm ga sotasizmi?`)) return;
     sb.disabled = true;
     try { const res = await api("/api/item/sellbot", { method: "POST", body: { item_id: i.id } }); close(); toast(res.msg); await refresh(true); }
     catch (er) { sb.disabled = false; toast(er.message, true); }
@@ -989,6 +1033,7 @@ function bind() {
   app.querySelectorAll("[data-wd]").forEach(b => b.onclick = () => openWd(b.dataset.wd));
   app.querySelectorAll("[data-item]").forEach(b => b.onclick = () => openItem(+b.dataset.item));
   app.querySelectorAll("[data-hist]").forEach(b => b.onclick = openHist);
+  const pso = $("#psopen"); if (pso) pso.onclick = openPsell;
   app.querySelectorAll("[data-add]").forEach(b => b.onclick = openAdd);
   app.querySelectorAll("[data-rent]").forEach(b => b.onclick = () => openRent());
   app.querySelectorAll("[data-inst]").forEach(b => b.onclick = () => openInstallment());

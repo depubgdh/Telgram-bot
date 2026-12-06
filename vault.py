@@ -133,7 +133,7 @@ async def register_gift(g, first_run: bool):
     hech kimga yozilmaydi (admin /nftassign bilan biriktiradi)."""
     gift = g.gift
     slug = gift.name
-    title = f"{pretty(gift.base_name)} #{gift.number}"
+    title = " ".join(f"{pretty(gift.base_name)} #{gift.number}".split())
     sender = g.sender_user
     note = None
     async with Session() as s:
@@ -161,9 +161,18 @@ async def register_gift(g, first_run: bool):
                 u = User(tg_id=sender.id, username=sender.username)
                 s.add(u)
                 await s.flush()
-            await give_item(s, u, vg)
-            note = "ok"
+            import profsell
+            sold = await profsell.settle(s, u, vg, title)
+            if sold is not None:
+                note = "sold"
+                from types import SimpleNamespace as _NS
+                su = _NS(tg_id=u.tg_id, username=u.username)
+            else:
+                await give_item(s, u, vg)
+                note = "ok"
         await s.commit()
+    if note == "sold":
+        await profsell.notify_sold(su, title, slug, sold)
     if note == "ok":
         try:
             await bot.send_message(sender.id, f"✅ NFT omborga qabul qilindi: <b>{html.escape(title)}</b>\n\n"
@@ -335,16 +344,15 @@ async def offer_panel(iid: int, u: User):
     if not it or it.user_id != u.id:
         return None
     off = await tonin.offer_for(it.title)
-    if off and "ton" in await off_currencies():
-        off = None
     rate = await get_setting("ton_uzs")
     lines = [f"💰 <b>{html.escape(it.title)}</b> — sotish\n"]
     rows = []
     if off and it.gift_status == "owned" and it.slug:
         floor, mine, pct = off
-        lines.append(f"📈 Oxirgi narx: <b>~{fmt_ton(floor)} TON</b> (~{fmt(int(floor * float(rate)))} so'm)\n"
-                     f"🤖 Bot taklifi ({pct}%): <b>{fmt_ton(mine)} TON</b> — darhol balansingizga tushadi.\n")
-        rows.append([_b(f"⚡ Botga hozir sotish — {fmt_ton(mine)} TON", f"vl:bot:{iid}")])
+        fu, mu = int(floor * float(rate)), int(mine * float(rate))
+        lines.append(f"📈 Oxirgi narx: <b>~{fmt(fu)} so'm</b>\n"
+                     f"🤖 Bot taklifi ({pct}%): <b>{fmt(mu)} so'm</b> — darhol balansingizga tushadi.\n")
+        rows.append([_b(f"⚡ Botga hozir sotish — {fmt(mu)} so'm", f"vl:bot:{iid}")])
     elif not off:
         lines.append("📈 Bu kolleksiya uchun oxirgi narx hali kiritilmagan — bot taklifi yo'q.\n")
     lines.append("🏷 Yoki o'z narxingizda bozorga qo'ying (0% komissiya, narxni so'mda yozasiz).")
@@ -391,8 +399,6 @@ async def sell_to_bot(user: User, item_id: int) -> tuple[str, float]:
     import tonin
     from decimal import Decimal
     from db import change_balance, cur_is_off
-    if await cur_is_off("ton"):
-        raise BotSaleError("TON vaqtincha o'chirilgan — botga sotib bo'lmaydi")
     async with Session() as s:
         it = await s.get(UserItem, item_id, with_for_update=True)
         if not it or it.user_id != user.id:
@@ -405,7 +411,7 @@ async def sell_to_bot(user: User, item_id: int) -> tuple[str, float]:
         off = await tonin.offer_for(it.title)
         if not off:
             raise BotSaleError("Bu kolleksiya uchun taklif narxi yo'q")
-        amount = Decimal(str(off[1]))
+        amount = Decimal(int(off[1] * float(await get_setting("ton_uzs"))))
         if it.listing_nft_id:
             n = await s.get(Nft, it.listing_nft_id, with_for_update=True)
             if n and n.seller_item_id == it.id:
@@ -413,9 +419,9 @@ async def sell_to_bot(user: User, item_id: int) -> tuple[str, float]:
             it.listing_nft_id = None
         it.gift_status = "sold"
         vg.status, vg.item_id = "system", None
-        await change_balance(s, user.id, "TON", amount, "nft_sell_bot", note=f"{it.title} → bot")
+        await change_balance(s, user.id, "UZS", amount, "nft_sell_bot", note=f"{it.title} → bot")
         await s.commit()
-    await notify_admins(f"🤝 Botga sotildi: <b>{html.escape(it.title)}</b> — {fmt_ton(amount)} TON\n"
+    await notify_admins(f"🤝 Botga sotildi: <b>{html.escape(it.title)}</b> — {fmt(amount)} so'm\n"
                         f"Sotuvchi: {user.tg_id} @{user.username or '-'}\nhttps://t.me/nft/{it.slug}")
     return it.title, float(amount)
 
@@ -431,7 +437,7 @@ async def vl_bot(c: CallbackQuery):
     except BotSaleError as e:
         return await c.answer(str(e), show_alert=True)
     await c.answer("✅ Sotildi", show_alert=True)
-    await edit_or_send(c, f"✅ <b>{html.escape(title)}</b> botga sotildi.\n💎 Balansingizga <b>{fmt_ton(amt)} TON</b> tushdi.",
+    await edit_or_send(c, f"✅ <b>{html.escape(title)}</b> botga sotildi.\n💰 Balansingizga <b>{fmt(amt)} so'm</b> tushdi.",
                        _kb([[_b("📦 Mening buyumlarim", "m:items")], [_b("🏠 Bosh menyu", "m:main")]]))
 
 

@@ -218,12 +218,21 @@ async def handle_nft(http, nft_addr: str, sender_raw: str):
         u = (await s.execute(select(User).where(User.tg_id == int(owner)))).scalar_one_or_none() if owner else None
         if u:
             vg.sender_id = u.tg_id
-            await give_item(s, u, vg)
-            note = "ok"
+            import profsell
+            sold = await profsell.settle(s, u, vg, title)
+            if sold is not None:
+                note = "sold"
+                from types import SimpleNamespace as _NS
+                su = _NS(tg_id=u.tg_id, username=u.username)
+            else:
+                await give_item(s, u, vg)
+                note = "ok"
         else:
             vg.status, note = "unknown", "unknown"
         await s.commit()
-    if note == "ok":
+    if note == "sold":
+        await profsell.notify_sold(su, title, slug, sold)
+    elif note == "ok":
         try:
             await bot.send_message(int(owner), f"✅ TON orqali NFT qabul qilindi: <b>{html.escape(title)}</b>\n\n"
                                                "U «📦 Mening buyumlarim» bo'limida.",

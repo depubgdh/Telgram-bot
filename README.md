@@ -58,6 +58,13 @@ Havolalar: `/links kanal https://t.me/...` va `/links chat https://t.me/...`.
 Hamyon: to'ldirish — TON va karta (karta raqami niqoblangan, «Nusxa» to'liq raqamni beradi); yechish — faqat so'm
 (karta/telefon) va PUBG UC (UC shu yerdan ochiladi); Stars / Premium; almashtirish. J va Stars valyutalari ko'rinmaydi.
 
+## Profildagi sovg'alarni botga sotish
+Mini App → NFT bo'limi tepasida bot foydalanuvchi profilidagi sovg'alarni (`getUserGifts`) ko'radi va
+«oxirgi narx»ning `buy_offer_pct` % ini taklif qiladi (narxlar: `/floor Kolleksiya 12.5`). Foydalanuvchi
+tanlab «Sotish» bosadi, sovg'alarni ombor akkauntiga yuboradi; bot sovg'a HAQIQATDAN kelganini tekshirib,
+kelishilgan so'mni balansga tushiradi va adminga summani yozadi. Yuborilmasa — hech narsa (taklif 72 soat).
+Foydalanuvchi pulni «Yechish» orqali kartaga so'raydi yoki boshqa NFT sotib oladi.
+
 ## NFT omborini ulash (bir marta)
 NFT qabul qiladigan akkauntda (admin akkaunti, **Telegram Premium** kerak):
 Sozlamalar → Telegram Business → Chatbotlar → bot username'ini yozing → ruxsatlar:
