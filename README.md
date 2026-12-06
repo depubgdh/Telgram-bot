@@ -28,6 +28,16 @@
 - **NFT chiqarib olish — 0.45 TON** (TON yetmasa — so'mdagi ekvivalenti). Ombordagi NFT bot tomonidan
   avtomatik o'tkaziladi; bo'lmasa adminga so'rov keladi (✅ yuborildi / ❌ bekor — komissiya qaytadi).
 
+## NFT qo'shish: ikki yo'l + botga sotish
+- **👤 Telegram orqali** — sovg'a ombor akkauntiga yuboriladi (yuqoridagidek).
+- **💎 TON hamyon orqali** — foydalanuvchi o'z hamyon manzilini botga yozadi, NFT ni shu hamyondan `TON_WALLET`
+  ga yuboradi; bot `tonapi.io` orqali topib, egasiga yozadi (`TONAPI_KEY` ixtiyoriy). Bunday NFT ni chiqarib olish
+  adminga so'rov bo'ladi (bot hamyon kalitini saqlamaydi).
+- **Oxirgi narx va botga sotish**: `/floor Xmas Stocking 12.5` — kolleksiya narxi (TON), `/floor` — ro'yxat.
+  Bot taklifi foizi: `/set buy_offer_pct 70`. «Sotuvga qo'yish» da foydalanuvchi taklifni ko'radi va
+  «⚡ Botga hozir sotish» bossa TON balansga darhol tushadi.
+- **Ijara (vaqtinchalik)**: Fragment tomonidagi yopiq biriktirish funksiyasi kerak — hozircha qo'shilmagan.
+
 ## NFT omborini ulash (bir marta)
 NFT qabul qiladigan akkauntda (admin akkaunti, **Telegram Premium** kerak):
 Sozlamalar → Telegram Business → Chatbotlar → bot username'ini yozing → ruxsatlar:

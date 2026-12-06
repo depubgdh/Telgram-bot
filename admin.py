@@ -698,6 +698,7 @@ LABELS = {
     "withdraw_card_fee": "Kartaga yechish %",
     "withdraw_phone_fee": "Telefonga yechish %",
     "nft_wd_fee_ton": "NFT chiqarish komissiyasi (TON)",
+    "buy_offer_pct": "Bot taklifi: oxirgi narxning % i (NFT sotib olish)",
     "star_ton": "Sotiladigan 1 ⭐ Star narxi (TON)",
     "prem3_ton": "Premium 3 oy narxi (TON)",
     "prem6_ton": "Premium 6 oy narxi (TON)",

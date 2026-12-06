@@ -604,9 +604,18 @@ function openItem(id) {
 function openSell(i) {
   const r = S.me.rates.ton_uzs;
   const { bg, close } = sheet(`<div class="head">${sq("gift", "#3DDC97", "#0E9F6E")}<div><b>${esc(i.title)}</b><div class="mute">Sotuvga qo'yish — cheklovsiz, 0% komissiya</div></div></div>
-    <label for="sp">Narx (so'm)</label><input id="sp" inputmode="numeric" placeholder="350 000" value="${i.listed || ""}" required>
+    ${i.offer ? `<div class="st">📈 Oxirgi narx: <b>~${i.offer.floor} TON</b><br>🤖 Bot taklifi (${i.offer.pct}%): <b>${i.offer.ton} TON</b> — darhol balansga</div>
+    <button type="button" class="btn" id="sbot" style="margin-bottom:10px">⚡ Botga hozir sotish · ${i.offer.ton} TON</button>` : `<div class="mute" style="margin-bottom:8px">Bu kolleksiya uchun bot taklifi hali yo'q.</div>`}
+    <label for="sp">Yoki bozorga qo'ying — narx (so'm)</label><input id="sp" inputmode="numeric" placeholder="350 000" value="${i.listed || ""}" required>
     <div class="mute" id="spv" style="margin-top:8px">Xaridor so'm, J yoki TON da to'lashi mumkin. Pul to'liq sizga tushadi.</div>
     <button class="btn alt">Sotuvga qo'yish</button>${CLOSE_BTN}`, "form");
+  const sb = $("#sbot", bg);
+  if (sb) sb.onclick = async () => {
+    if (!confirm(`${i.title} ni botga ${i.offer.ton} TON ga sotasizmi?`)) return;
+    sb.disabled = true;
+    try { const res = await api("/api/item/sellbot", { method: "POST", body: { item_id: i.id } }); close(); toast(res.msg); await refresh(true); }
+    catch (er) { sb.disabled = false; toast(er.message, true); }
+  };
   const inp = $("#sp", bg), pv = $("#spv", bg);
   inp.oninput = () => { const v = +inp.value.replace(/\D/g, ""); pv.textContent = v > 0 ? `Sizga tushadi: ${fmt(v)} so'm${r ? ` (≈ ${(v / r).toFixed(2)} TON)` : ""} · komissiya 0%` : "Narxni kiriting"; };
   $(".sheet", bg).onsubmit = async e => {
@@ -618,8 +627,36 @@ function openSell(i) {
 function openLink(u) { try { if (tg && /^https:\/\/t\.me\//.test(u) && tg.openTelegramLink) tg.openTelegramLink(u); else if (tg && tg.openLink) tg.openLink(u); else window.open(u, "_blank"); } catch (e) { window.open(u, "_blank"); } }
 function openAdd() {
   const v = S.me.vault;
+  const { bg, close } = sheet(`<div class="head">${sq("gift", "#C084FC", "#8B3DE8")}<div><b>NFT qo'shish</b><div class="mute">NFT ni botga qanday yuborasiz?</div></div></div>
+    <button type="button" class="btn alt" id="addtg">👤 Telegram orqali (sovg'a sifatida)</button>
+    <button type="button" class="btn alt" id="addton" style="margin-top:8px">💎 TON hamyon orqali</button>${CLOSE_BTN}`);
+  $("#addtg", bg).onclick = () => { close(); openAddTg(); };
+  $("#addton", bg).onclick = () => { close(); openAddTon(); };
+}
+function copyBtns(bg) {
+  bg.querySelectorAll("[data-cv]").forEach(b => b.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(b.dataset.cv) : Promise.reject()).then(() => toast("Nusxalandi"), () => toast("Nusxalab bo'lmadi", true)));
+}
+function openAddTon() {
+  const v = S.me.vault;
+  if (!v.ton_wallet) { sheet(`<h3 style="margin:0 0 6px">💎 TON hamyon</h3><div class="st">⏳ TON qabul qilish hali sozlanmagan.</div>${CLOSE_BTN}`); return; }
+  const mine = v.my_wallet || "";
+  const { bg, close } = sheet(`<div class="head">${sq("gift", "#38BDF8", "#0284C7")}<div><b>TON hamyon orqali</b><div class="mute">Bot NFT egasini hamyon manzili bo'yicha taniydi</div></div></div>
+    <div class="vstep"><i>1</i><div>O'z TON hamyoningiz manzilini kiriting${mine ? ` (saqlangan: <b>${esc(mine.slice(0, 8))}…${esc(mine.slice(-6))}</b>)` : ""}:</div></div>
+    <input id="tw" placeholder="UQ… yoki EQ…" autocomplete="off"><button type="button" class="btn alt" id="tws" style="margin-top:8px">Hamyonni saqlash</button>
+    <div class="vstep"><i>2</i><div>NFT ni shu hamyondan <b>bot hamyoniga</b> yuboring:</div></div>
+    <div class="copy"><span class="num" style="word-break:break-all">${esc(v.ton_wallet)}</span><button type="button" data-cv="${esc(v.ton_wallet)}">Nusxa</button></div>
+    <div class="vstep"><i>3</i><div>1–2 daqiqada NFT «Buyumlar» bo'limida paydo bo'ladi.</div></div>
+    <div class="st">⚠️ Faqat saqlangan hamyondan yuborilgan NFT sizga yoziladi.</div>${CLOSE_BTN}`);
+  copyBtns(bg);
+  $("#tws", bg).onclick = async () => {
+    try { const r = await api("/api/ton/wallet", { method: "POST", body: { address: $("#tw", bg).value.trim() } }); toast(r.msg); v.my_wallet = r.wallet; }
+    catch (e) { toast(e.message, true); }
+  };
+}
+function openAddTg() {
+  const v = S.me.vault;
   if (!v.ready || !v.username) { sheet(`<h3 style="margin:0 0 6px">➕ NFT qo'shish</h3><div class="st">⏳ NFT ombori hali ulanmagan. Admin sozlab bo'lgach shu yerda ishlaydi.</div>${CLOSE_BTN}`); return; }
-  const { bg } = sheet(`<div class="head">${sq("gift", "#C084FC", "#8B3DE8")}<div><b>NFT qo'shish</b><div class="mute">NFT ombor akkauntida xavfsiz saqlanadi</div></div></div>
+  const { bg } = sheet(`<div class="head">${sq("gift", "#C084FC", "#8B3DE8")}<div><b>Telegram orqali</b><div class="mute">NFT ombor akkauntida xavfsiz saqlanadi</div></div></div>
     <div class="vstep"><i>1</i><div>NFT sovg'angizni shu akkauntga yuboring: <b>@${esc(v.username)}</b></div></div>
     <div class="copy"><span class="num">@${esc(v.username)}</span><button type="button" data-cv="@${esc(v.username)}">Nusxa</button></div>
     <div class="vstep"><i>2</i><div>Yuborishda <b>«Ismimni yashirish»</b> ni yoqmang — bot sizni shu orqali taniydi.</div></div>
@@ -627,7 +664,7 @@ function openAdd() {
     <div class="st">💰 Sotish: cheklovsiz, 0% komissiya<br>📤 Chiqarib olish: ${esc(v.fee_ton)} TON har bir NFT</div>
     <button type="button" class="btn alt" id="vgo">🎁 @${esc(v.username)} ga o'tish</button>${CLOSE_BTN}`);
   $("#vgo", bg).onclick = () => openLink("https://t.me/" + v.username);
-  bg.querySelectorAll("[data-cv]").forEach(b => b.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(b.dataset.cv) : Promise.reject()).then(() => toast("Nusxalandi"), () => toast("Nusxalab bo'lmadi", true)));
+  copyBtns(bg);
 }
 async function loadAvatar(uname, el) {
   try {

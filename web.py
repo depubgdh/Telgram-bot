@@ -35,7 +35,8 @@ from db import (Banner, Nft, Request, Session, Transaction, User, UserItem,
 from gifts import (GiftError, lookup_profile, norm_username, profile_photo, public_info,  # noqa: E402
                    request_gift, withdraw_fee)
 from shop import ShopError, place_order, prices as shop_prices  # noqa: E402
-from vault import VaultError, list_item, unlist_item, vault_info  # noqa: E402
+from vault import BotSaleError, VaultError, list_item, sell_to_bot, unlist_item, vault_info  # noqa: E402
+import tonin  # noqa: E402
 from nft_fetch import parse_link  # noqa: E402
 from uc import uc_kb  # noqa: E402
 
@@ -203,7 +204,7 @@ async def me(x_init_data: str = Header(...)):
         "uc_packs": [{"qty": q, "price": int(rates["uc_uzs"] * q)} for q in UC_PACKS],
         "friends": {"count": friends, "link": link, "earner": bool(u.earner)},
         "shop": await shop_prices(),
-        "vault": await vault_info(),
+        "vault": {**await vault_info(), "ton_wallet": config.TON_WALLET, "my_wallet": await tonin.user_wallet(u.tg_id)},
         "nft_fee": {"ton": fmt_ton((await withdraw_fee())[0]), "uzs": (await withdraw_fee())[1]},
     }
 
@@ -425,7 +426,8 @@ async def items(x_init_data: str = Header(...)):
         else:
             thumb = f"/thumb/{it.nft_id}" if it.nft_id and it.photo_file_id else ""
             anim = f"/anim/{it.nft_id}" if src and has_anim(src.media, src.link) else ""
-        out.append({"id": it.id, "title": it.title, "nft_id": it.nft_id, "photo": bool(it.photo_file_id),
+        off = await tonin.offer_for(it.title) if (it.slug and (it.gift_status or "owned") == "owned") else None
+        out.append({"id": it.id, "title": it.title, "nft_id": it.nft_id, "offer": {"floor": off[0], "ton": off[1], "pct": off[2]} if off else None, "photo": bool(it.photo_file_id),
                     "kind": media_kind(it.media), "lines": strip_tags(it.card_text)[1:], "paid": it.paid,
                     "date": f"{it.created_at:%d.%m.%Y}", "gift_status": it.gift_status or "owned", "gift_to": it.gift_to or "",
                     "thumb": thumb, "anim_url": anim, "listed": listed, "vault": bool(it.slug),
@@ -514,6 +516,35 @@ async def item_unlist(body: ItemIn, x_init_data: str = Header(...)):
         return {"ok": True, "msg": await unlist_item(u, body.item_id)}
     except VaultError as e:
         raise HTTPException(400, str(e))
+
+
+@app.post("/api/item/sellbot")
+async def item_sellbot(body: ItemIn, x_init_data: str = Header(...)):
+    """NFT ni botga «oxirgi narx x admin foizi» ga sotish — pul TON balansga tushadi."""
+    u = await auth(x_init_data, write=True)
+    try:
+        title, amt = await sell_to_bot(u, body.item_id)
+    except BotSaleError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, "msg": f"✅ {title} botga sotildi: +{amt:g} TON"}
+
+
+class WalletIn(BaseModel):
+    address: str
+
+
+@app.post("/api/ton/wallet")
+async def ton_wallet(body: WalletIn, x_init_data: str = Header(...)):
+    """Foydalanuvchining TON hamyoni (NFT ni TON orqali yuborganda egasini aniqlash uchun)."""
+    u = await auth(x_init_data, write=True)
+    raw = tonin.to_raw(body.address)
+    if not raw:
+        raise HTTPException(400, "Hamyon manzili noto'g'ri")
+    owner = await tonin.get_str_setting(f"tonwr:{raw}", "")
+    if owner and owner != str(u.tg_id):
+        raise HTTPException(400, "Bu hamyon boshqa foydalanuvchiga biriktirilgan")
+    await tonin.save_wallet(u.tg_id, raw)
+    return {"ok": True, "msg": "✅ Hamyon saqlandi", "wallet": raw}
 
 
 class ShopIn(BaseModel):

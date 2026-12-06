@@ -284,6 +284,7 @@ async def listing_price(it: UserItem) -> int | None:
 
 # ------------------------------------------------------------------ bot: «NFT qo'shish»
 async def add_text() -> tuple[str, InlineKeyboardMarkup]:
+    """Telegram orqali yuborish yo'riqnomasi."""
     v = await vault_info()
     if not v["ready"] or not v["username"]:
         return ("🎁 <b>NFT qo'shish</b>\n\n⏳ NFT ombori hali ulanmagan. Admin sozlab bo'lgach shu yerda ko'rinadi.",
@@ -296,12 +297,23 @@ async def add_text() -> tuple[str, InlineKeyboardMarkup]:
             "💰 Sotuvga qo'yish: cheklovsiz, 0% komissiya.\n"
             f"📤 Chiqarib olish: har bir NFT uchun {v['fee_ton']} TON.")
     kb = _kb([[InlineKeyboardButton(text=f"🎁 @{v['username']} ga yuborish", url=f"https://t.me/{v['username']}")],
-              [_b("📦 Mening buyumlarim", "m:items")], [_b("⬅️ Orqaga", "m:main")]])
+              [_b("📦 Mening buyumlarim", "m:items")], [_b("⬅️ Orqaga", "m:nftadd")]])
     return text, kb
 
 
 @router.callback_query(F.data == "m:nftadd")
 async def m_nftadd(c: CallbackQuery, state: FSMContext):
+    """«NFT qo'shish»: avval yuborish yo'lini tanlatadi (Telegram yoki TON hamyon)."""
+    if not await guard(c):
+        return
+    await state.clear()
+    import tonin
+    await c.answer()
+    await edit_or_send(c, tonin.choose_text(), tonin.choose_kb())
+
+
+@router.callback_query(F.data == "nftadd:tg")
+async def nftadd_tg(c: CallbackQuery, state: FSMContext):
     if not await guard(c):
         return
     await state.clear()
@@ -315,8 +327,46 @@ class Sl(StatesGroup):
     price = State()
 
 
+async def offer_panel(iid: int, u: User):
+    """Sotish oynasi matni + tugmalari: oxirgi narx, botning taklifi, bozorga qo'yish."""
+    import tonin
+    async with Session() as s:
+        it = await s.get(UserItem, iid)
+    if not it or it.user_id != u.id:
+        return None
+    off = await tonin.offer_for(it.title)
+    rate = await get_setting("ton_uzs")
+    lines = [f"💰 <b>{html.escape(it.title)}</b> — sotish\n"]
+    rows = []
+    if off and it.gift_status == "owned" and it.slug:
+        floor, mine, pct = off
+        lines.append(f"📈 Oxirgi narx: <b>~{fmt_ton(floor)} TON</b> (~{fmt(int(floor * float(rate)))} so'm)\n"
+                     f"🤖 Bot taklifi ({pct}%): <b>{fmt_ton(mine)} TON</b> — darhol balansingizga tushadi.\n")
+        rows.append([_b(f"⚡ Botga hozir sotish — {fmt_ton(mine)} TON", f"vl:bot:{iid}")])
+    elif not off:
+        lines.append("📈 Bu kolleksiya uchun oxirgi narx hali kiritilmagan — bot taklifi yo'q.\n")
+    lines.append("🏷 Yoki o'z narxingizda bozorga qo'ying (0% komissiya, narxni so'mda yozasiz).")
+    rows.append([_b("🏷 Bozorga qo'yish", f"vl:mk:{iid}")])
+    rows.append([_b("⬅️ Orqaga", f"itm:v:{iid}")])
+    return "\n".join(lines), _kb(rows)
+
+
 @router.callback_query(F.data.startswith("vl:sell:"))
 async def vl_sell(c: CallbackQuery, state: FSMContext):
+    u = await guard(c)
+    if not u:
+        return
+    await state.clear()
+    iid = int(c.data.split(":")[2])
+    res = await offer_panel(iid, u)
+    if not res:
+        return await c.answer("Buyum topilmadi", show_alert=True)
+    await c.answer()
+    await edit_or_send(c, *res)
+
+
+@router.callback_query(F.data.startswith("vl:mk:"))
+async def vl_market(c: CallbackQuery, state: FSMContext):
     u = await guard(c)
     if not u:
         return
@@ -325,9 +375,60 @@ async def vl_sell(c: CallbackQuery, state: FSMContext):
     await state.update_data(iid=iid)
     await c.answer()
     rate = await get_setting("ton_uzs")
-    await edit_or_send(c, "💰 <b>Sotuvga qo'yish</b>\n\nNarxni <b>so'mda</b> yozing (masalan: <code>350000</code>).\n"
+    await edit_or_send(c, "💰 <b>Bozorga qo'yish</b>\n\nNarxni <b>so'mda</b> yozing (masalan: <code>350000</code>).\n"
                           f"Xaridor so'm, J🧧 yoki TON da to'lashi mumkin (1 TON = {fmt(rate)} so'm).\n"
-                          "Cheklov yo'q, komissiya 0% — pul to'liq sizga tushadi.", _kb([[_b("⬅️ Orqaga", f"itm:v:{iid}")]]))
+                          "Cheklov yo'q, komissiya 0% — pul to'liq sizga tushadi.", _kb([[_b("⬅️ Orqaga", f"vl:sell:{iid}")]]))
+
+
+class BotSaleError(Exception):
+    pass
+
+
+async def sell_to_bot(user: User, item_id: int) -> tuple[str, float]:
+    """NFT ni botga oxirgi narxning admin belgilagan foiziga sotadi: TON balansga tushadi, NFT ombor egasizga o'tadi."""
+    import tonin
+    from decimal import Decimal
+    from db import change_balance
+    async with Session() as s:
+        it = await s.get(UserItem, item_id, with_for_update=True)
+        if not it or it.user_id != user.id:
+            raise BotSaleError("Buyum topilmadi")
+        if it.gift_status != "owned" or not it.slug:
+            raise BotSaleError("Bu NFT ni botga sotib bo'lmaydi")
+        vg = await s.get(VaultGift, it.slug, with_for_update=True)
+        if not vg or vg.status != "in" or vg.item_id != it.id:
+            raise BotSaleError("NFT omborda topilmadi")
+        off = await tonin.offer_for(it.title)
+        if not off:
+            raise BotSaleError("Bu kolleksiya uchun taklif narxi yo'q")
+        amount = Decimal(str(off[1]))
+        if it.listing_nft_id:
+            n = await s.get(Nft, it.listing_nft_id, with_for_update=True)
+            if n and n.seller_item_id == it.id:
+                n.active = False
+            it.listing_nft_id = None
+        it.gift_status = "sold"
+        vg.status, vg.item_id = "system", None
+        await change_balance(s, user.id, "TON", amount, "nft_sell_bot", note=f"{it.title} → bot")
+        await s.commit()
+    await notify_admins(f"🤝 Botga sotildi: <b>{html.escape(it.title)}</b> — {fmt_ton(amount)} TON\n"
+                        f"Sotuvchi: {user.tg_id} @{user.username or '-'}\nhttps://t.me/nft/{it.slug}")
+    return it.title, float(amount)
+
+
+@router.callback_query(F.data.startswith("vl:bot:"))
+async def vl_bot(c: CallbackQuery):
+    u = await guard(c)
+    if not u:
+        return
+    iid = int(c.data.split(":")[2])
+    try:
+        title, amt = await sell_to_bot(u, iid)
+    except BotSaleError as e:
+        return await c.answer(str(e), show_alert=True)
+    await c.answer("✅ Sotildi", show_alert=True)
+    await edit_or_send(c, f"✅ <b>{html.escape(title)}</b> botga sotildi.\n💎 Balansingizga <b>{fmt_ton(amt)} TON</b> tushdi.",
+                       _kb([[_b("📦 Mening buyumlarim", "m:items")], [_b("🏠 Bosh menyu", "m:main")]]))
 
 
 @router.message(Sl.price)
