@@ -12,6 +12,7 @@ import admin  # noqa: F401  (admin panel handlerlarini ro'yxatdan o'tkazadi)
 import features  # noqa: F401  (foydalanuvchi bo'limlari)
 import uc  # noqa: F401  (UC vaucher ombori)
 import gifts  # noqa: F401  (sovg'ani chiqarib olish)
+import channelpost  # noqa: F401  (kanalga avtomatik e'lon)
 import tonin  # noqa: F401  (NFT ni TON hamyon orqali qabul qilish, oxirgi narx)
 import vault  # noqa: F401  (NFT ombori: qabul qilish, sotuvga qo'yish)
 import shop  # noqa: F401  (Stars / Premium sotish)
@@ -33,6 +34,7 @@ async def main():
         logging.warning("WEBAPP_URL yo'q — Mini App tugmalari ko'rinmaydi (start.sh tunnelni o'zi ulaydi).")
     asyncio.create_task(vault.watcher())
     asyncio.create_task(tonin.watcher())
+    asyncio.create_task(channelpost.watcher())
     server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=config.PORT, log_level="info"))
     await asyncio.gather(
         server.serve(),

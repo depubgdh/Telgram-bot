@@ -45,6 +45,11 @@
 - Mini App → NFT bo'limi: «Ijara» va «Bo'lib to'lash» (NFT xarid oynasida ham) bosilsa «Texnik ishlar olib
   borilmoqda» oynasi chiqadi, «Orqaga qaytish» oldingi menyuga qaytaradi.
 
+## Kanalga avtomatik e'lon
+`/ch kanal @kanal` (bot kanalda admin) → `/ch egasi @username` → `/ch on`. Sotuvga qo'yilgan yangi NFT lar rasm/GIF,
+nomi, narxi, «Egasi» va botdagi havola tugmasi bilan kanalga tushadi; sotilsa «❌ SOTILDI» deb belgilanadi,
+`/ch off` — to'xtatadi. Premium emoji: botga emojini yozib ID oling → `/ch emoji Xmas Stocking ID`.
+
 ## NFT omborini ulash (bir marta)
 NFT qabul qiladigan akkauntda (admin akkaunti, **Telegram Premium** kerak):
 Sozlamalar → Telegram Business → Chatbotlar → bot username'ini yozing → ruxsatlar:
