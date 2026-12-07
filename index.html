@@ -75,6 +75,10 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 5px}
 input,select{width:100%;font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:11px;padding:12px}
 .btn{width:100%;margin-top:14px;border:0;border-radius:12px;padding:14px;font-weight:700;background:var(--gold);color:var(--gold-ink)}
 .btn.alt{background:#3552E0;color:#fff}
+.btn.glass{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.sqg{display:flex;gap:12px;align-items:center;margin-top:12px;padding:10px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+.sqg .tl{width:84px;height:84px;border-radius:14px;flex:none;display:grid;place-items:center;font-size:38px;overflow:hidden;background:rgba(255,255,255,.08)}
+.sqg .tl img{width:100%;height:100%;object-fit:cover}
 .btn:disabled{opacity:.55}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .fchips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 10px;padding:0 16px 2px;scrollbar-width:none}
@@ -779,10 +783,33 @@ function nftSeg(sell) {
   return `<div class="seg2"><button type="button" data-ns="sell" aria-pressed="${sell}">Sotish</button><button type="button" data-ns="buy" aria-pressed="${!sell}">Sotib olish</button><button type="button" class="lk" data-inst>Bo'lib to'lash${lockSvg}</button></div>`;
 }
 function vSell() {
-  return nftSeg(true) + psellCard() + `<div class="card"><div class="head">${sq("gift", "#34D399", "#059669")}<div><b>NFT sovg'ani sotish</b><div class="mute">Sovg'a havolasini yuboring — bot narx taklif qiladi</div></div></div>
+  return nftSeg(true) + `<div class="card"><div class="head">${sq("gift", "#34D399", "#059669")}<div><b>NFT sovg'ani sotish</b><div class="mute">Sovg'a havolasini yuboring — bot narx taklif qiladi</div></div></div>
     <input id="sqlink" placeholder="t.me/nft/RestlessJar-22864" autocapitalize="off" autocomplete="off" style="margin-top:10px">
-    <button type="button" class="btn" id="sqgo" style="margin-top:10px">🔎 Narxni ko'rish</button><div id="sqres"></div></div>`
+    <button type="button" class="btn glass" id="sqgo">🔎 Narxni ko'rish</button><div id="sqres"></div></div>`
+    + psellInline()
     + `<button type="button" class="mrow" data-prob>${sq("clock", "#FFB020", "#FF7A00")}<span class="t">Muammo bormi?<small>Egasiga yozing</small></span>${CHEV}</button>`;
+}
+function psellInline() {
+  const p = S.psell;
+  if (!p || !p.gifts || !p.gifts.length) return "";
+  const ok = p.gifts.filter(g => g.ok);
+  return `<div class="card"><div class="head">${sq("gift", "#C084FC", "#8B3DE8")}<div><b>Profilingizdagi sovg'alar: ${p.gifts.length} ta</b><div class="mute">Sotmoqchilarini belgilang</div></div></div>
+    <div class="grp" id="pslist" style="margin-top:10px">${p.gifts.map(g => `<label class="mrow" style="${g.ok ? "" : "opacity:.5"}"><input type="checkbox" data-s="${esc(g.slug)}" ${g.ok ? "checked" : "disabled"} style="width:20px;height:20px;margin-right:6px"><span class="t">${esc(g.title)}<small>${g.ok ? `Bot taklifi: <b>${fmt(g.uzs)} so'm</b>` : "narx olinmadi"}</small></span></label>`).join("")}</div>
+    ${ok.length ? `<button type="button" class="btn" id="pssell2">${fmt(ok.reduce((a, g) => a + g.uzs, 0))} so'mga sotish</button>` : `<div class="st">Narxlar olinmadi.</div>`}</div>`;
+}
+function bindPsellInline() {
+  const btn = $("#pssell2"); if (!btn) return;
+  const p = S.psell, sel = new Set(p.gifts.filter(g => g.ok).map(g => g.slug));
+  const upd = () => { const t = p.gifts.filter(g => sel.has(g.slug)).reduce((a, g) => a + g.uzs, 0); btn.textContent = `${fmt(t)} so'mga sotish`; btn.disabled = !sel.size; };
+  document.querySelectorAll("#pslist [data-s]").forEach(c => c.onchange = () => { c.checked ? sel.add(c.dataset.s) : sel.delete(c.dataset.s); upd(); });
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      const r = await api("/api/psell", { method: "POST", body: { slugs: [...sel] } });
+      showSellGuide({ title: `${r.gifts.length} ta sovg'a`, multi: 1, uzs: r.total, to: r.to });
+    } catch (e) { toast(e.message, true); }
+    btn.disabled = false;
+  };
 }
 function sellProblem() { openLink("https://t.me/Jalolkhon_Abdullayev"); }
 function bindSell() {
@@ -793,8 +820,11 @@ function bindSell() {
     go.disabled = true; res.innerHTML = "";
     try {
       const q = await api("/api/sellquote?link=" + encodeURIComponent(v));
-      res.innerHTML = `<div class="st" style="margin-top:12px"><b>${esc(q.title)}</b><br>Oxirgi sotuv narxi: <b>${fmt(q.floor_uzs)} so'm</b><br>Bot taklifi (${q.pct}%): <b style="font-size:20px;color:var(--ink)">${fmt(q.uzs)} so'm</b></div>
-        <button type="button" class="btn" id="sqsell" style="margin-top:10px">💰 Sotish — ${fmt(q.uzs)} so'm</button>`;
+      const im = "/gimg/" + q.slug.toLowerCase();
+      res.innerHTML = `<div class="sqg"><div class="tl"><img alt="" src="${im}" onerror="this.replaceWith(document.createTextNode('🎁'))"></div>
+        <div><b>${esc(q.title)}</b><div class="mute" style="margin-top:4px">Oxirgi sotuv narxi: ${fmt(q.floor_uzs)} so'm</div>
+        <div style="margin-top:6px">Bot taklif qiladigan narx:<br><b style="font-size:22px">${fmt(q.uzs)} so'm</b></div></div></div>
+        <button type="button" class="btn" id="sqsell">💰 ${fmt(q.uzs)} so'mga sotish</button>`;
       $("#sqsell").onclick = async () => {
         const b = $("#sqsell"); b.disabled = true;
         try { const r = await api("/api/sellquote", { method: "POST", body: { link: v } }); showSellGuide(r); }
@@ -811,7 +841,7 @@ function showSellGuide(r) {
   const steps = [
     ["Profilingizni oching", "Telegram'da pastdagi (yoki chap yuqoridagi ☰) «Profil» ni bosing."],
     ["«Hadyalar» bo'limi", "Barcha sovg'alaringiz shu yerda — yashirganlaringiz ham."],
-    [`${esc(r.title)} ni toping`, "Sovg'ani bosib oching."],
+    [r.multi ? "Sotmoqchi bo'lgan sovg'ani toping" : `${esc(r.title)} ni toping`, r.multi ? "Sovg'ani bosib oching. Har bir sovg'a uchun 4–6-qadamlarni takrorlang." : "Sovg'ani bosib oching."],
     ["«O'tkazish» tugmasi", "Uch tugmaning birinchisi (yoki «⋯» → «O'tkazish»). <b>«Sotish» ni bosmang</b> — u Telegram bozoriga qo'yadi."],
     [`@${esc(to)} ni tanlang`, "Qidiruvga username'ni yozing. Tepadagi TON / Fragment ni tanlamang."],
     ["O'tkazishni tasdiqlang", "Telegram o'tkazish uchun ⭐ so'rashi mumkin — bu Telegram'ning o'z to'lovi. «O'tkazish» ni bosing."],
@@ -1262,6 +1292,7 @@ function bind() {
   app.querySelectorAll("[data-ns]").forEach(b => b.onclick = () => { S.nsub = b.dataset.ns; render(); });
   app.querySelectorAll("[data-prob]").forEach(b => b.onclick = sellProblem);
   bindSell();
+  bindPsellInline();
   const pso = $("#psopen"); if (pso) pso.onclick = openPsell;
   app.querySelectorAll("[data-add]").forEach(b => b.onclick = openAdd);
   app.querySelectorAll("[data-rent]").forEach(b => b.onclick = () => openRent());

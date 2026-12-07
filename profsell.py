@@ -40,10 +40,11 @@ async def profile_quotes(tg_id: int) -> list[dict]:
                 continue
             gift = g.gift
             title = " ".join(f"{v.pretty(gift.base_name)} #{gift.number}".split())
-            off = await tonin.offer_for(title)
-            row = {"slug": gift.name, "title": title, "ok": bool(off)}
-            if off:
-                row.update(floor_uzs=int(off[0] * rate), uzs=int(off[1] * rate), pct=off[2], ton=off[1])
+            import userprice
+            q = await userprice.quote(gift.name, title)
+            row = {"slug": gift.name, "title": title, "ok": bool(q)}
+            if q:
+                row.update(floor_uzs=q[0], uzs=q[1], pct=q[2])
             out.append(row)
         offset = getattr(res, "next_offset", "") or ""
         if not offset:

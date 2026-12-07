@@ -592,7 +592,8 @@ async def psell_list(x_init_data: str = Header(...)):
     gifts = await profsell.profile_quotes(u.tg_id)
     v = await vault_info()
     return {"gifts": gifts, "total": sum(g.get("uzs", 0) for g in gifts if g["ok"]),
-            "pct": int(await get_setting("buy_offer_pct")), "vault": v}
+            "pct": int(await get_setting("buy_offer_pct")), "vault": v,
+            "to": (await tonin.get_str_setting("sell_to", "Jalolkhon_Abdullayev")).lstrip("@")}
 
 
 class PSellIn(BaseModel):
@@ -607,7 +608,8 @@ async def psell_create(body: PSellIn, x_init_data: str = Header(...)):
         res = await profsell.create_offers(u, body.slugs[:50])
     except ValueError as e:
         raise HTTPException(400, str(e))
-    return {"ok": True, **res, "vault": await vault_info()}
+    return {"ok": True, **res, "vault": await vault_info(),
+            "to": (await tonin.get_str_setting("sell_to", "Jalolkhon_Abdullayev")).lstrip("@")}
 
 
 class QuoteIn(BaseModel):
@@ -623,23 +625,10 @@ async def _sell_quote(link: str):
     title = pretty_title(name, num)
     slug = f"{name}-{num}"
     import userprice
-    pct = int(await get_setting("buy_offer_pct"))
-    last = None
-    if await userprice.enabled():
-        try:
-            info = await userprice.last_price(slug)
-            last = info and (info["last"] or info["value"] or info["floor"])
-        except Exception as e:
-            import logging
-            logging.getLogger(__name__).warning("Oxirgi narx olinmadi %s: %s", slug, e)
-    if last:
-        uzs = userprice.offer(int(last), pct)
-    else:   # zaxira: admin /floor bilan kiritgan narx
-        off = await tonin.offer_for(title)
-        if not off:
-            raise HTTPException(400, f"{title} uchun narx olinmadi. Pastdagi «Muammo bormi?» orqali yozing.")
-        last = int(off[0] * float(await get_setting("ton_uzs")))
-        uzs = userprice.offer(last, pct)
+    q = await userprice.quote(slug, title)
+    if not q:
+        raise HTTPException(400, f"{title} uchun narx olinmadi. Pastdagi «Muammo bormi?» orqali yozing.")
+    last, uzs, pct = q
     to = (await tonin.get_str_setting("sell_to", "Jalolkhon_Abdullayev")).lstrip("@")
     return {"slug": slug, "title": title, "floor_uzs": int(last), "uzs": uzs, "pct": pct, "to": to}
 

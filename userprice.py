@@ -79,6 +79,26 @@ def offer(last_uzs: int, pct: int) -> int:
     return (int(last_uzs * pct / 100) + 500) // 1000 * 1000
 
 
+async def quote(slug: str, title: str):
+    """(oxirgi narx so'm, bot taklifi so'm, foiz) yoki None. Avval akkaunt orqali Telegram'dagi oxirgi narx,
+    bo'lmasa admin /floor bilan kiritgan narx."""
+    pct = int(await get_setting("buy_offer_pct"))
+    last = None
+    if await enabled():
+        try:
+            info = await last_price(slug)
+            last = info and (info["last"] or info["value"] or info["floor"])
+        except Exception as e:
+            log.warning("Oxirgi narx olinmadi %s: %s", slug, e)
+    if not last:
+        import tonin
+        off = await tonin.offer_for(title)
+        if not off:
+            return None
+        last = int(off[0] * float(await get_setting("ton_uzs")))
+    return int(last), offer(int(last), pct), pct
+
+
 # ------------------------------------------------------------------ bot ichida akkauntni ulash (admin)
 class Lg(StatesGroup):
     api_id = State()
