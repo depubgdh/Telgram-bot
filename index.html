@@ -104,6 +104,15 @@ input,select{width:100%;font:inherit;color:var(--ink);background:var(--field);bo
 .sheet{background:#101733;width:100%;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
 .sheet .ph{width:100%;aspect-ratio:1;max-height:48vh;border-radius:14px;background:#0A0F25 center/contain no-repeat;margin-bottom:10px;overflow:hidden;display:grid;place-items:center;font-size:60px}
 .ph img,.ph svg,.ph video{width:100%;height:100%;object-fit:contain;display:block}
+.sheet .hd{max-width:270px;margin:0 auto 12px}
+.buys{display:grid;gap:10px;margin-top:2px}
+.gl{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:13px 16px;border-radius:18px;color:#fff;text-align:left;border:1px solid rgba(255,255,255,.22);background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.05));backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 6px 18px rgba(0,0,0,.25)}
+.gl .l{display:flex;flex-direction:column;font-weight:800;font-size:15px}
+.gl small{font-weight:500;font-size:11.5px;color:rgba(255,255,255,.62);margin-top:2px}
+.gl b{font-size:18px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.gl:not(:disabled){border-color:rgba(110,180,255,.55);background:linear-gradient(180deg,rgba(80,160,255,.38),rgba(40,110,240,.16))}
+.gl:disabled{opacity:.5}
+.gl.inst{margin:10px 0 10px}
 .pay{display:grid;gap:8px;margin-top:12px}
 .pay button{display:flex;justify-content:space-between;padding:13px;border-radius:12px;border:1px solid var(--line);background:var(--field);color:var(--ink)}
 .pay button:disabled{opacity:.45}
@@ -1388,9 +1397,9 @@ function openBuy(id) {
     ${rows.length ? `<div class="tbl">${rows.map(r => `<div class="tr"><span class="k">${r[0]}</span><span class="v">${esc(r[1])}</span>${r[2] ? `<span class="p">${esc(String(r[2]).replace(/%+$/, ""))}%</span>` : ""}</div>`).join("")}</div>` : ""}
     <div class="priceh">Narxi va to'lash usuli</div>
     ${n.mine ? `<div class="st">🏷 Bu sizning NFT ingiz. Narxni «Buyumlar» bo'limidan o'zgartirasiz.</div>` : ""}
-    <div class="pay" ${n.mine ? "hidden" : ""}>${opts.filter(o => !/^0(\.0+)? /.test(o[1]) && !isOff(o[0])).map(o => `<button data-c="${o[0]}" ${o[2] ? "" : "disabled"}><span>${o[1]}</span><span>${o[2] ? "To'lash" : "Balans yetmaydi"}</span></button>`).join("")}</div>
+    <div class="buys" ${n.mine ? "hidden" : ""}>${opts.filter(o => !/^0(\.0+)? /.test(o[1]) && !isOff(o[0])).map(o => `<button type="button" class="gl" data-c="${o[0]}" ${o[2] ? "" : "disabled"}><span class="l">🛒 Sotib olish<small>${o[2] ? "Balansdan to'lanadi" : "Balans yetmaydi"}</small></span><b>${o[1]}</b></button>`).join("")}</div>
     ${S.me.is_admin && n.link ? VIEW_BTN(n.link) : ""}
-    <button type="button" class="btn alt" id="inst" ${n.mine ? "hidden" : ""} style="margin-bottom:8px">💳 Bo'lib to'lash</button>
+    <button type="button" class="gl inst" id="inst" ${n.mine ? "hidden" : ""}><span class="l">💳 Bo'lib to'lash<small>Qismlarga bo'lib to'lang</small></span><b>›</b></button>
     <button class="btn" id="x" style="background:var(--field);color:var(--ink)">Yopish</button></div>`;
   document.body.appendChild(bg);
   initLottie(bg);
