@@ -206,7 +206,7 @@ async def me(x_init_data: str = Header(...)):
         "shop": await shop_prices(),
         "off": sorted(await off_currencies()),
         "nft_cols": min(4, max(2, int(await get_setting("nft_cols")))),
-        "links": {"channel": await tonin.get_str_setting("link_channel", "") or config.CHANNEL_LINK,
+        "links": {"channel": await tonin.get_str_setting("link_channel", "") or config.CHANNEL_LINK or "https://t.me/nftwebot_ombor",
                   "chat": await tonin.get_str_setting("link_chat", "")},
         "vault": {**await vault_info(), "ton_wallet": config.TON_WALLET, "my_wallet": await tonin.user_wallet(u.tg_id)},
         "nft_fee": {"ton": fmt_ton((await withdraw_fee())[0]), "uzs": (await withdraw_fee())[1]},

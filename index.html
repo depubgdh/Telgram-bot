@@ -279,6 +279,14 @@ nav{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.05
 nav.away{transform:translateY(calc(100% + 28px));opacity:0;pointer-events:none}
 nav button[aria-selected="true"]{background:none!important;box-shadow:none!important;color:#fff}
 nav button{position:relative;z-index:1;font-size:10.5px}
+
+.dseg{position:relative;margin:2px 0 14px;user-select:none;-webkit-user-select:none;touch-action:pan-y}
+.dseg button{position:relative;z-index:1;font-size:12.5px;padding:11px 2px;white-space:nowrap;background:none!important;transition:color .2s}
+.dseg button[aria-pressed="true"]{color:#111}
+.dseg .dp{position:absolute;top:4px;bottom:4px;left:0;width:0;border-radius:999px;background:#fff;z-index:0;transition:transform .28s cubic-bezier(.3,.9,.3,1.1),width .28s cubic-bezier(.3,.9,.3,1.1),box-shadow .2s,background .2s}
+.dseg.press .dp{background:rgba(255,255,255,.88);box-shadow:0 8px 22px rgba(90,120,255,.45)}
+#dlabel{position:fixed;z-index:300;padding:7px 16px;border-radius:999px;background:#fff;color:#111;font-weight:800;font-size:14px;transform:translate(-50%,6px) scale(.9);opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;box-shadow:0 6px 20px rgba(0,0,0,.35);white-space:nowrap}
+#dlabel.on{opacity:1;transform:translate(-50%,0) scale(1)}
 #npill{position:absolute;top:5px;bottom:5px;left:0;width:0;border-radius:26px;z-index:0;pointer-events:none;
   background:linear-gradient(180deg,rgba(170,195,255,.42),rgba(110,130,255,.18));box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 4px 16px rgba(80,110,255,.3);
   transition:transform .28s cubic-bezier(.3,.9,.3,1.1),width .28s cubic-bezier(.3,.9,.3,1.1)}
@@ -401,6 +409,7 @@ nav .lock svg{width:9px;height:9px;stroke:#fff;stroke-width:2.2;fill:none}
   <div class="bar"><div class="track"><div class="fill" id="spf"></div></div><div class="lbl"><span id="spt">Yuklanmoqda…</span><span id="spp">0%</span></div></div>
 </div>
 <div id="app"><div class="spin">Yuklanmoqda…</div></div>
+<div id="dlabel"></div>
 <nav id="tabs" hidden role="tablist"><div id="npill" aria-hidden="true"></div>
   <button data-t="nft" role="tab"><svg viewBox="0 0 24 24"><path d="M7 4h10l4 5.5L12 20 3 9.5z" fill="currentColor" fill-opacity=".2"/><path d="M3 9.5h18M9.5 4 8 9.5 12 20M14.5 4 16 9.5 12 20"/></svg>NFT</button>
   <button data-t="rent" role="tab" class="locked" aria-label="Ijara (texnik ishlar)"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500" fill="currentColor" fill-opacity=".2"/><path d="M12 7.500V12l3 2"/></svg><i class="lock"><svg viewBox="0 0 24 24"><rect x="5" y="10.500" width="14" height="9.500" rx="2.500" fill="currentColor"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500"/></svg></i></span>Ijara</button>
@@ -610,7 +619,7 @@ function shelf(kind, title) {
 }
 function vHome() {
   const f = S.me.friends, L = S.me.links || {}, sup = S.me.support;
-  const share = "https://t.me/share/url?url=" + encodeURIComponent(f.link) + "&text=" + encodeURIComponent("Mana shu botga qo'shiling!");
+  const share = "https://t.me/share/url?url=" + encodeURIComponent("Mana shu bot orqali telegram juda chiroyli telegram sovg'alarni olishingiz mumkin va ijara ham olishingiz mumkin\n" + f.link);
   const hl = S.hist.filter(t => !isOff(String(t.cur).toLowerCase()));
   const hist = hl.length ? hl.map(t => `<div class="row"><div>${esc(t.label)}<div class="mute">${esc(t.t)}</div></div>
       <b class="num ${t.cancel ? "cancelled" : t.pos ? "pos" : "neg"}">${t.cancel ? "✖ " : t.pos ? "+" : "−"}${esc(t.amount)} ${esc(t.cur)}</b></div>`).join("")
@@ -932,7 +941,7 @@ async function openHist() {
 
 function vWallet() {
   const seg = [["topup", "To'ldirish"], ["wd", "Yechish"], ["shop", "Stars / Premium"], ["cv", "Almashish"]];
-  const head = `<div class="seg" role="tablist">${seg.map(s => `<button role="tab" data-seg="${s[0]}" aria-selected="${S.seg === s[0]}">${s[1]}</button>`).join("")}</div>`;
+  const head = `<div class="seg2 dseg" role="tablist"><i class="dp"></i>${seg.map(s => `<button type="button" role="tab" data-seg="${s[0]}" aria-pressed="${S.seg === s[0] || (S.seg === "uc" && s[0] === "wd")}">${s[1]}</button>`).join("")}</div>`;
   if (S.seg === "uc") return `<button type="button" class="mrow back" data-seg="wd" style="margin-bottom:10px"><span class="t">⬅️ Yechish usullariga qaytish</span></button>` + wUc();
   return head + ({ topup: wTopup, wd: wWd, shop: wShop, cv: wCv }[S.seg] || wTopup)();
 }
@@ -1189,7 +1198,7 @@ function bind() {
   app.querySelectorAll("[data-sa]").forEach(b => b.onclick = () => { $("#a").value = b.dataset.sa; });
   app.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { S.tab = "wallet"; S.seg = b.dataset.q; window.scrollTo(0, 0); render(); });
   initAds();
-  app.querySelectorAll("[data-seg]").forEach(b => b.onclick = () => { S.seg = b.dataset.seg; render(); });
+  app.querySelectorAll("[data-seg]:not(.dseg [data-seg])").forEach(b => b.onclick = () => { S.seg = b.dataset.seg; render(); });
   app.querySelectorAll("[data-wd]").forEach(b => b.onclick = () => openWd(b.dataset.wd));
   app.querySelectorAll("[data-item]").forEach(b => b.onclick = () => openItem(+b.dataset.item));
   app.querySelectorAll("[data-hist]").forEach(b => b.onclick = openHist);
@@ -1201,6 +1210,7 @@ function bind() {
   app.querySelectorAll("[data-inst]").forEach(b => b.onclick = () => openInstallment());
   app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { S.tab = b.dataset.go; window.scrollTo(0, 0); render(); refresh(false); });
   bindShop();
+  dsegInit();
   app.querySelectorAll("[data-uc]").forEach(b => b.onclick = () => { S.uc = +b.dataset.uc; app.querySelectorAll("[data-uc]").forEach(x => x.setAttribute("aria-pressed", +x.dataset.uc === S.uc)); });
   app.querySelectorAll("[data-buy]").forEach(b => b.onclick = () => openBuy(+b.dataset.buy));
   const fq = $("#fq");
@@ -1322,6 +1332,29 @@ function openBuy(id) {
   }, { passive: true });
 })();
 
+
+// Menyu nomi (suyuq tugma bosilganda tepada chiqadi)
+const dlabel = {
+  el: null,
+  show(text, r, below) { const e = this.el || (this.el = document.getElementById("dlabel")); e.textContent = text; e.style.left = (r.left + r.width / 2) + "px"; e.style.top = below ? (r.bottom + 8) + "px" : Math.max(60, r.top - 44) + "px"; e.classList.add("on"); },
+  hide() { if (this.el) this.el.classList.remove("on"); }
+};
+// Hamyon tepa menyusi: bosib turib surib o'tkazish
+function dsegInit() {
+  const root = document.querySelector(".dseg"); if (!root) return;
+  const pill = root.querySelector(".dp"), bs = [...root.querySelectorAll("button")];
+  let cur = bs.find(b => b.getAttribute("aria-pressed") === "true") || bs[0];
+  const put = b => { pill.style.width = (b.offsetWidth - 2) + "px"; pill.style.transform = `translateX(${b.offsetLeft + 1}px)`; };
+  const mark = b => { bs.forEach(x => x.setAttribute("aria-pressed", x === b)); put(b); };
+  const under = x => bs.find(b => { const r = b.getBoundingClientRect(); return x >= r.left && x < r.right; }) || (x < bs[0].getBoundingClientRect().left ? bs[0] : bs[bs.length - 1]);
+  pill.style.transition = "none"; put(cur); requestAnimationFrame(() => { pill.style.transition = ""; });
+  let down = false, sel = cur;
+  root.addEventListener("pointerdown", e => { down = true; root.classList.add("press"); try { root.setPointerCapture(e.pointerId); } catch (_) {} sel = under(e.clientX); mark(sel); dlabel.show(sel.textContent, sel.getBoundingClientRect(), true); });
+  root.addEventListener("pointermove", e => { if (!down) return; const b = under(e.clientX); if (b !== sel) { sel = b; mark(b); dlabel.show(b.textContent, b.getBoundingClientRect()); } });
+  const end = () => { if (!down) return; down = false; root.classList.remove("press"); dlabel.hide(); if (sel.dataset.seg !== S.seg && !(S.seg === "uc" && sel.dataset.seg === "wd")) { S.seg = sel.dataset.seg; render(); } else if (S.seg === "uc" && sel.dataset.seg === "wd") { S.seg = "wd"; render(); } };
+  root.addEventListener("pointerup", end);
+  root.addEventListener("pointercancel", () => { down = false; root.classList.remove("press"); dlabel.hide(); mark(cur); });
+}
 (function navInit() {
   const nav = $("#tabs"), pill = $("#npill");
   const btns = () => [...nav.querySelectorAll("button")];
@@ -1334,23 +1367,25 @@ function openBuy(id) {
   const go = t => { if (S.tab === t) return; S.tab = t; nav.classList.remove("away"); window.scrollTo(0, 0); render(); refresh(false); place(); };
   let down = false, moved = false, startX = 0;
   const under = x => btns().find(b => { const r = b.getBoundingClientRect(); return x >= r.left && x < r.right; });
-  nav.addEventListener("pointerdown", e => { down = true; moved = false; startX = e.clientX; nav.classList.add("press"); try { nav.setPointerCapture(e.pointerId); } catch (_) {} });
+  const lab = b => { if (b) dlabel.show(b.textContent.trim(), b.getBoundingClientRect()); };
+  nav.addEventListener("pointerdown", e => { down = true; moved = false; startX = e.clientX; nav.classList.add("press"); lab(under(e.clientX)); try { nav.setPointerCapture(e.pointerId); } catch (_) {} });
   nav.addEventListener("pointermove", e => {
     if (!down) return;
     if (Math.abs(e.clientX - startX) > 6) moved = true;
     if (!moved) return;
     const b = under(e.clientX);
+    if (b) lab(b);
     if (b && !b.classList.contains("locked")) go(b.dataset.t);
   });
   const end = e => {
-    if (!down) return; down = false; nav.classList.remove("press");
+    if (!down) return; down = false; nav.classList.remove("press"); dlabel.hide();
     if (!moved) {   // oddiy bosish
       const b = under(e.clientX);
       if (b) { if (b.classList.contains("locked")) openRent(); else go(b.dataset.t); }
     }
   };
   nav.addEventListener("pointerup", end);
-  nav.addEventListener("pointercancel", () => { down = false; nav.classList.remove("press"); });
+  nav.addEventListener("pointercancel", () => { down = false; nav.classList.remove("press"); dlabel.hide(); });
   window.addEventListener("resize", place);
 })();
 
