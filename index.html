@@ -414,13 +414,46 @@ nav .lock svg{width:9px;height:9px;stroke:#fff;stroke-width:2.2;fill:none}
 const tg = window.Telegram && Telegram.WebApp;
 
 
+
+function cutBg(img) {
+  try {
+    const W = 256, c = document.createElement("canvas"); c.width = c.height = W;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(img, 0, 0, W, W);
+    const d = x.getImageData(0, 0, W, W), p = d.data, seen = new Uint8Array(W * W), q = [];
+    const at = i => i * 4;
+    const gone = i => p[at(i) + 3] < 12;
+    // chet piksellar o'rtachasi = orqa fon rangi
+    let r = 0, g = 0, b = 0, n = 0;
+    const edge = [];
+    for (let k = 0; k < W; k++) edge.push(k, (W - 1) * W + k, k * W, k * W + W - 1);
+    edge.forEach(i => { if (!gone(i)) { r += p[at(i)]; g += p[at(i) + 1]; b += p[at(i) + 2]; n++; } });
+    if (n) { r /= n; g /= n; b /= n; }
+    const far = i => Math.abs(p[at(i)] - r) + Math.abs(p[at(i) + 1] - g) + Math.abs(p[at(i) + 2] - b);
+    edge.forEach(i => { if (!seen[i]) { seen[i] = 1; q.push(i); } });
+    while (q.length) {
+      const i = q.pop(), xx = i % W, yy = (i - xx) / W;
+      const ok = j => {
+        if (seen[j]) return;
+        seen[j] = 1;
+        const a = at(i), bb = at(j);
+        const nb = Math.abs(p[a] - p[bb]) + Math.abs(p[a + 1] - p[bb + 1]) + Math.abs(p[a + 2] - p[bb + 2]);
+        if (gone(j) || (nb < 30 && far(j) < 150)) q.push(j);
+      };
+      if (xx > 0) ok(i - 1); if (xx < W - 1) ok(i + 1); if (yy > 0) ok(i - W); if (yy < W - 1) ok(i + W);
+    }
+    for (let i = 0; i < W * W; i++) if (seen[i] && !(p[at(i) + 3] < 12) && far(i) < 150) p[at(i) + 3] = 0;
+    x.putImageData(d, 0, 0);
+    return c.toDataURL("image/png");
+  } catch (e) { return null; }
+}
 (function splashImages() {
   document.querySelectorAll("#splash img[data-slugs]").forEach(img => {
     const list = img.dataset.slugs.split(",").map(s => "/gimg/" + s);
     if (img.dataset.base) list.unshift(img.dataset.base);
     let i = 0;
     const next = () => { if (i < list.length) img.src = list[i++]; };
-    img.onload = () => { img.classList.add("ok"); img.classList.toggle("sym", /\/static\/g\/.+\.webp$/.test(img.src) && !img.closest(".pepe")); };
+    img.onload = () => { if (!img.dataset.cut && /\/gimg\/|pepe\.png/.test(img.src)) { const u = cutBg(img); if (u) { img.dataset.cut = 1; img.src = u; return; } } img.classList.add("ok"); img.classList.toggle("sym", /\/static\/g\/.+\.webp$/.test(img.src) && !img.closest(".pepe")); };
     img.onerror = next;
     next();
   });
@@ -428,7 +461,7 @@ const tg = window.Telegram && Telegram.WebApp;
   document.querySelectorAll("#splash img[data-base]").forEach(img => {
     const s = img.dataset.slugs.split(",")[0];
     const t = new Image();
-    t.onload = () => { img.src = t.src; img.classList.remove("sym"); };
+    t.onload = () => { const u = cutBg(t); img.dataset.cut = 1; img.classList.remove("sym"); img.src = u || t.src; };
     t.src = "/gimg/" + s;
   });
 })();
@@ -453,7 +486,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = n => Number(n).toLocaleString("ru-RU").replace(/ /g, " ");
 
-const S = { me: null, nview: "cat", tab: "nft", seg: "topup", nfts: [], items: [], hist: [], busy: false,
+const S = { me: null, nview: "all", tab: "nft", seg: "topup", nfts: [], items: [], hist: [], busy: false,
             shop: { kind: "stars", qty: "", to: "", pay: "ton", prem: 12, terms: false },
             wd: "card", tp: "card", pend: null, tonAmt: "", cv: ["UZS", "J"], uc: null, fatal: null, banners: [], adIdx: 0,
             f: { sort: "price_asc", q: "", coll: "", model: "", backdrop: "", symbol: "" } };
