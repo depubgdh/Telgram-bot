@@ -220,6 +220,7 @@ option{background:#101733;color:#EAF0FF}
 .c2 .nm{font-size:15px}.c2 .pill{padding:10px 6px;font-size:14px}
 .seg2{display:flex;background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:999px;padding:4px;margin:2px 0 12px}
 .seg2 button{flex:1;border:0;background:none;color:var(--mute);padding:11px 6px;border-radius:999px;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px}
+.seg2 button{white-space:nowrap;font-size:14px}
 .seg2 button[aria-pressed="true"]{background:#fff;color:#111}
 .seg2 button.lk{opacity:.55}.seg2 .lk svg,.seg2 svg.lk{width:14px;height:14px;stroke:currentColor;stroke-width:2;fill:none}
 .seg3{display:inline-flex;background:rgba(255,255,255,.07);border-radius:999px;padding:3px;margin:0 0 12px}
@@ -495,7 +496,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = n => Number(n).toLocaleString("ru-RU").replace(/ /g, " ");
 
-const S = { me: null, nview: "all", tab: "nft", seg: "topup", nfts: [], items: [], hist: [], busy: false,
+const S = { me: null, nsub: "buy", nview: "all", tab: "nft", seg: "topup", nfts: [], items: [], hist: [], busy: false,
             shop: { kind: "stars", qty: "", to: "", pay: "ton", prem: 12, terms: false },
             wd: "card", tp: "card", pend: null, tonAmt: "", cv: ["UZS", "J"], uc: null, fatal: null, banners: [], adIdx: 0,
             f: { sort: "price_asc", q: "", coll: "", model: "", backdrop: "", symbol: "" } };
@@ -711,6 +712,7 @@ function bindCards(root) {
   root.querySelectorAll("[data-view]").forEach(b => b.onclick = e => { e.stopPropagation(); openGiftLink(b.dataset.view); });
 }
 function vNft() {
+  if (S.nsub === "sell") return vSell();
   const pre = psellCard() + adsHtml() + shelf("top", "🔥 Top NFT sovg'alar") + shelf("sale", "💸 Skidkadagi NFT sovg'alar");
   return pre + vNftList();
 }
@@ -772,11 +774,64 @@ function catalog() {
 function nftBody() {
   return S.nview === "cat" && !S.f.coll ? catalog() : nftGrid();
 }
+
+function nftSeg(sell) {
+  return `<div class="seg2"><button type="button" data-ns="sell" aria-pressed="${sell}">Sotish</button><button type="button" data-ns="buy" aria-pressed="${!sell}">Sotib olish</button><button type="button" class="lk" data-inst>Bo'lib to'lash${lockSvg}</button></div>`;
+}
+function vSell() {
+  return nftSeg(true) + psellCard() + `<div class="card"><div class="head">${sq("gift", "#34D399", "#059669")}<div><b>NFT sovg'ani sotish</b><div class="mute">Sovg'a havolasini yuboring — bot narx taklif qiladi</div></div></div>
+    <input id="sqlink" placeholder="t.me/nft/RestlessJar-22864" autocapitalize="off" autocomplete="off" style="margin-top:10px">
+    <button type="button" class="btn" id="sqgo" style="margin-top:10px">🔎 Narxni ko'rish</button><div id="sqres"></div></div>`
+    + `<button type="button" class="mrow" data-prob>${sq("clock", "#FFB020", "#FF7A00")}<span class="t">Muammo bormi?<small>Egasiga yozing</small></span>${CHEV}</button>`;
+}
+function sellProblem() { openLink("https://t.me/Jalolkhon_Abdullayev"); }
+function bindSell() {
+  const go = $("#sqgo"); if (!go) return;
+  const inp = $("#sqlink"), res = $("#sqres");
+  const run = async () => {
+    const v = inp.value.trim(); if (!v) return toast("Sovg'a havolasini kiriting", true);
+    go.disabled = true; res.innerHTML = "";
+    try {
+      const q = await api("/api/sellquote?link=" + encodeURIComponent(v));
+      res.innerHTML = `<div class="st" style="margin-top:12px"><b>${esc(q.title)}</b><br>Oxirgi sotuv narxi: <b>${fmt(q.floor_uzs)} so'm</b><br>Bot taklifi (${q.pct}%): <b style="font-size:20px;color:var(--ink)">${fmt(q.uzs)} so'm</b></div>
+        <button type="button" class="btn" id="sqsell" style="margin-top:10px">💰 Sotish — ${fmt(q.uzs)} so'm</button>`;
+      $("#sqsell").onclick = async () => {
+        const b = $("#sqsell"); b.disabled = true;
+        try { const r = await api("/api/sellquote", { method: "POST", body: { link: v } }); showSellGuide(r); }
+        catch (e) { toast(e.message, true); }
+        b.disabled = false;
+      };
+    } catch (e) { res.innerHTML = `<div class="st" style="margin-top:12px;color:#ff8a8a">${esc(e.message)}</div>`; }
+    go.disabled = false;
+  };
+  go.onclick = run; inp.onkeydown = e => { if (e.key === "Enter") run(); };
+}
+function showSellGuide(r) {
+  const to = r.to;
+  const steps = [
+    ["Profilingizni oching", "Telegram'da pastdagi (yoki chap yuqoridagi ☰) «Profil» ni bosing."],
+    ["«Hadyalar» bo'limi", "Barcha sovg'alaringiz shu yerda — yashirganlaringiz ham."],
+    [`${esc(r.title)} ni toping`, "Sovg'ani bosib oching."],
+    ["«O'tkazish» tugmasi", "Uch tugmaning birinchisi (yoki «⋯» → «O'tkazish»). <b>«Sotish» ni bosmang</b> — u Telegram bozoriga qo'yadi."],
+    [`@${esc(to)} ni tanlang`, "Qidiruvga username'ni yozing. Tepadagi TON / Fragment ni tanlamang."],
+    ["O'tkazishni tasdiqlang", "Telegram o'tkazish uchun ⭐ so'rashi mumkin — bu Telegram'ning o'z to'lovi. «O'tkazish» ni bosing."],
+    ["Tayyor", `Sovg'a kelgach <b>${fmt(r.uzs)} so'm</b> balansingizga o'zi tushadi.`]];
+  const { bg } = sheet(`<div class="head">${sq("gift", "#34D399", "#059669")}<div><b>${esc(r.title)}</b><div class="mute">Bot taklifi: ${fmt(r.uzs)} so'm</div></div></div>
+    <div class="st">Sovg'ani <b>@${esc(to)}</b> profiliga yuboring. Yoki shu profil chatida ko'rinib turgan <b>«Sovg'a jo'natish»</b> tugmasi orqali ham yuborishingiz mumkin.</div>
+    <div class="copy"><span class="num">@${esc(to)}</span><button type="button" data-cv="@${esc(to)}">Nusxa</button></div>
+    ${steps.map((s, i) => `<div class="vstep"><i>${i + 1}</i><div><b>${s[0]}</b><div class="mute">${s[1]}</div></div></div>`).join("")}
+    <div class="st">⏳ Taklif 72 soat amal qiladi. Sovg'a yuborilmasa — hech narsa bo'lmaydi.</div>
+    <button type="button" class="btn" id="sgo">🎁 @${esc(to)} profiliga o'tish</button>
+    <button type="button" class="btn alt" id="sgp" style="margin-top:8px">❓ Muammo mavjud</button>${CLOSE_BTN}`);
+  copyBtns(bg);
+  $("#sgo", bg).onclick = () => openLink("https://t.me/" + to);
+  $("#sgp", bg).onclick = sellProblem;
+}
 function vNftList() {
   const cols = (S.me && S.me.nft_cols) || 3;
   document.documentElement.style.setProperty("--cols", cols);
   const f = S.f, filt = nftFilters();
-  const seg = `<div class="seg2"><button type="button" aria-pressed="true">Sotib olish</button><button type="button" class="lk" data-inst>Bo'lib to'lash${lockSvg}</button></div>`;
+  const seg = `<div class="seg2"><button type="button" data-ns="sell" aria-pressed="false">Sotish</button><button type="button" data-ns="buy" aria-pressed="true">Sotib olish</button><button type="button" class="lk" data-inst>Bo'lib to'lash${lockSvg}</button></div>`;
   const view = `<div class="seg3"><button type="button" data-nv="cat" aria-pressed="${S.nview === "cat"}">Katalog</button><button type="button" data-nv="all" aria-pressed="${S.nview !== "cat"}">Hammasi</button></div>`;
   return `${seg}${filt}${view}<div id="nftgrid" class="c${cols}">${nftBody()}</div>`;
 }
@@ -1204,6 +1259,9 @@ function bind() {
   app.querySelectorAll("[data-hist]").forEach(b => b.onclick = openHist);
   app.querySelectorAll("[data-nv]").forEach(b => b.onclick = () => { S.nview = b.dataset.nv; if (S.nview === "cat") S.f.coll = ""; render(); });
   app.querySelectorAll("[data-inst]").forEach(b => b.onclick = () => openInstallment());
+  app.querySelectorAll("[data-ns]").forEach(b => b.onclick = () => { S.nsub = b.dataset.ns; render(); });
+  app.querySelectorAll("[data-prob]").forEach(b => b.onclick = sellProblem);
+  bindSell();
   const pso = $("#psopen"); if (pso) pso.onclick = openPsell;
   app.querySelectorAll("[data-add]").forEach(b => b.onclick = openAdd);
   app.querySelectorAll("[data-rent]").forEach(b => b.onclick = () => openRent());

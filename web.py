@@ -610,6 +610,44 @@ async def psell_create(body: PSellIn, x_init_data: str = Header(...)):
     return {"ok": True, **res, "vault": await vault_info()}
 
 
+class QuoteIn(BaseModel):
+    link: str
+
+
+async def _sell_quote(link: str):
+    from nft_fetch import parse_link, pretty_title
+    p = parse_link(link)
+    if not p:
+        raise HTTPException(400, "Havola noto'g'ri. Misol: t.me/nft/RestlessJar-22864")
+    name, num = p
+    title = pretty_title(name, num)
+    off = await tonin.offer_for(title)
+    if not off:
+        raise HTTPException(400, f"{title} uchun narx hali belgilanmagan. Pastdagi «Muammo bormi?» orqali yozing.")
+    rate = float(await get_setting("ton_uzs"))
+    uzs = int(round(off[1] * rate / 1000.0)) * 1000
+    to = (await tonin.get_str_setting("sell_to", "Jalolkhon_Abdullayev")).lstrip("@")
+    return {"slug": f"{name}-{num}", "title": title, "floor_uzs": int(off[0] * rate), "uzs": uzs, "pct": off[2], "to": to}
+
+
+@app.get("/api/sellquote")
+async def sellquote(link: str, x_init_data: str = Header(...)):
+    await auth(x_init_data)
+    return await _sell_quote(link)
+
+
+@app.post("/api/sellquote")
+async def sellquote_go(body: QuoteIn, x_init_data: str = Header(...)):
+    """«Sotish» bosilganda: taklif saqlanadi — sovg'a omborga HAQIQATDAN kelganda summa balansga tushadi."""
+    u = await auth(x_init_data, write=True)
+    q = await _sell_quote(body.link)
+    import json as _j
+    import time as _t
+    from db import set_setting
+    await set_setting(f"psoffer:{q['slug']}", _j.dumps({"uid": u.tg_id, "uzs": q["uzs"], "ts": int(_t.time())}))
+    return {"ok": True, **q}
+
+
 class WalletIn(BaseModel):
     address: str
 

@@ -41,7 +41,7 @@ TON_WALLET = os.getenv("TON_WALLET", "UQDMEZGxsvL3KpnwEDpROJ3uIG052mNHSwZ8MnwE_O
 # NFT qabul qiladigan Telegram akkaunt (Telegram Business orqali botga ulanadi). Bo'sh bo'lsa — ulangan akkaunt avtomatik olinadi
 VAULT_USERNAME = os.getenv("VAULT_USERNAME", "").strip().lstrip("@")
 # "Adminga murojaat" tugmasi ochadigan Telegram username (bot admin akkauntidan alohida bo'lishi mumkin)
-SUPPORT_USERNAME = os.getenv("SUPPORT_USERNAME", "x1000dollor").lstrip("@")
+SUPPORT_USERNAME = os.getenv("SUPPORT_USERNAME", "Jalolkhon_Abdullayev").lstrip("@")
 PORT = int(os.getenv("PORT", "8000"))
 
 # Admin qo'lda o'zgartira oladigan standart qiymatlar (admin panel → Kurs va komissiyalar)
