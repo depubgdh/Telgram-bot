@@ -621,13 +621,27 @@ async def _sell_quote(link: str):
         raise HTTPException(400, "Havola noto'g'ri. Misol: t.me/nft/RestlessJar-22864")
     name, num = p
     title = pretty_title(name, num)
-    off = await tonin.offer_for(title)
-    if not off:
-        raise HTTPException(400, f"{title} uchun narx hali belgilanmagan. Pastdagi «Muammo bormi?» orqali yozing.")
-    rate = float(await get_setting("ton_uzs"))
-    uzs = int(round(off[1] * rate / 1000.0)) * 1000
+    slug = f"{name}-{num}"
+    import userprice
+    pct = int(await get_setting("buy_offer_pct"))
+    last = None
+    if userprice.enabled():
+        try:
+            info = await userprice.last_price(slug)
+            last = info and (info["last"] or info["value"] or info["floor"])
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).warning("Oxirgi narx olinmadi %s: %s", slug, e)
+    if last:
+        uzs = userprice.offer(int(last), pct)
+    else:   # zaxira: admin /floor bilan kiritgan narx
+        off = await tonin.offer_for(title)
+        if not off:
+            raise HTTPException(400, f"{title} uchun narx olinmadi. Pastdagi «Muammo bormi?» orqali yozing.")
+        last = int(off[0] * float(await get_setting("ton_uzs")))
+        uzs = userprice.offer(last, pct)
     to = (await tonin.get_str_setting("sell_to", "Jalolkhon_Abdullayev")).lstrip("@")
-    return {"slug": f"{name}-{num}", "title": title, "floor_uzs": int(off[0] * rate), "uzs": uzs, "pct": off[2], "to": to}
+    return {"slug": slug, "title": title, "floor_uzs": int(last), "uzs": uzs, "pct": pct, "to": to}
 
 
 @app.get("/api/sellquote")

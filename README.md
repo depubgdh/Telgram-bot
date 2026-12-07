@@ -87,3 +87,11 @@ Bot «✅ NFT ombori ulandi» deb yozadi. Akkauntda oldindan bor NFT lar hech ki
 - **Premium** avtomatik berilishi uchun botning o'z Stars balansi kerak (3 oy — 1000 ⭐, 6 oy — 1500 ⭐, 1 yil — 2500 ⭐).
 - NFT o'tkazishda Telegram ba'zan Stars so'raydi — u ombor akkauntining Stars balansidan olinadi.
 - Kimdir NFT ni «ismni yashirib» yuborsa, bot egasini bilmaydi — `/nftassign` bilan biriktirasiz.
+
+
+## Oxirgi narxni avtomatik olish (Sotish bo'limi)
+Telegram sovg'a sahifasidagi «Oxirgi narx» faqat oddiy akkaunt orqali olinadi. Bir marta sozlang:
+1. https://my.telegram.org → API development tools → `api_id` va `api_hash`.
+2. `python make_session.py` — telefon va kodni kiriting; chiqqan `TG_API_ID`, `TG_API_HASH`, `TG_SESSION` ni Render (yoki Termux) muhit o'zgaruvchilariga qo'ying.
+3. Bot narxning `buy_offer_pct` (70%) ini hisoblab, eng yaqin 1000 so'mga yaxlitlaydi (55499→55000, 55500→56000).
+Sozlanmasa, `/floor Kolleksiya 7.5` bilan qo'lda kiritilgan narx ishlatiladi.

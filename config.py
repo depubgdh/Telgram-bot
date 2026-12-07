@@ -73,5 +73,6 @@ DEFAULT_SETTINGS = {
     "cur_off_j": "1",          # 1 = J🧧 o'chirilgan
     "nft_cols": "3",           # Mini App: NFT kartalari bitta qatorda nechta (2, 3 yoki 4)
     "buy_offer_pct": "70",     # bot NFT ni «oxirgi narx»ning necha foiziga sotib oladi
+    "usd_uzs": "12000",        # faqat akkaunt valyutasi USD bo'lsa kerak (1 USD necha so'm)
     "nft_wd_fee_ton": "0.45",  # har bir NFT ni chiqarib olish komissiyasi (TON)
 }
