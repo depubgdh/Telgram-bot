@@ -625,7 +625,7 @@ async def _sell_quote(link: str):
     import userprice
     pct = int(await get_setting("buy_offer_pct"))
     last = None
-    if userprice.enabled():
+    if await userprice.enabled():
         try:
             info = await userprice.last_price(slug)
             last = info and (info["last"] or info["value"] or info["floor"])

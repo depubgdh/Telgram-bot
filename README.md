@@ -95,3 +95,5 @@ Telegram sovg'a sahifasidagi «Oxirgi narx» faqat oddiy akkaunt orqali olinadi.
 2. `python make_session.py` — telefon va kodni kiriting; chiqqan `TG_API_ID`, `TG_API_HASH`, `TG_SESSION` ni Render (yoki Termux) muhit o'zgaruvchilariga qo'ying.
 3. Bot narxning `buy_offer_pct` (70%) ini hisoblab, eng yaqin 1000 so'mga yaxlitlaydi (55499→55000, 55500→56000).
 Sozlanmasa, `/floor Kolleksiya 7.5` bilan qo'lda kiritilgan narx ishlatiladi.
+
+Bot ichida ham ulash mumkin: admin `/tglogin` (api_id, api_hash, telefon, kod `1-2-3-4-5`, kerak bo'lsa parol). Holat: `/tgstatus`, o'chirish: `/tglogout`.
