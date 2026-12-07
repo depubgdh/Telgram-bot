@@ -18,6 +18,22 @@ import vault  # noqa: F401  (NFT ombori: qabul qilish, sotuvga qo'yish)
 import shop  # noqa: F401  (Stars / Premium sotish)
 
 
+async def keepalive():
+    """Render bepul rejasi 15 daqiqa trafiksiz uxlab qoladi: o'z manzilini har 4 daqiqada chaqiramiz."""
+    import os
+    import httpx
+    url = (os.getenv("RENDER_EXTERNAL_URL") or "").rstrip("/")
+    if not url:
+        return
+    while True:
+        await asyncio.sleep(240)
+        try:
+            async with httpx.AsyncClient(timeout=15) as c:
+                await c.get(url + "/health")
+        except Exception:
+            pass
+
+
 async def main():
     logging.basicConfig(level=logging.INFO)
     await init_db()
@@ -35,6 +51,7 @@ async def main():
     asyncio.create_task(vault.watcher())
     asyncio.create_task(tonin.watcher())
     asyncio.create_task(channelpost.watcher())
+    asyncio.create_task(keepalive())
     server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=config.PORT, log_level="info"))
     await asyncio.gather(
         server.serve(),
