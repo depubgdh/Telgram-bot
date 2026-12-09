@@ -1,6 +1,7 @@
 """Shaxsiy akkaunt uchun AI yordamchi (GPT): egasi uxlayotganda botlar haqidagi savollarga javob beradi.
 Telethon sessiyasi (/tglogin) orqali ishlaydi. Faqat shaxsiy chatlarda; botlarga aloqasiz xabarlarga JAVOB BERMAYDI."""
 import asyncio
+import html
 import json
 import logging
 import time
@@ -228,13 +229,13 @@ async def cmd_agent(m: Message, command: CommandObject):
                 _handler_on = False
     cfg = await _cfg()
     await m.answer(
-        f"🤖 <b>AI agent</b>: {'✅ yoqilgan' if cfg['on'] else '⛔ o`chiq'}\n"
+        f"🤖 <b>AI agent</b>: {'✅ yoqilgan' if cfg['on'] else '⛔ o‘chiq'}\n"
         f"Business chatbot yo'li: ishlaydi (Telegram → Sozlamalar → Business → Chatbotlar)\n"
         f"Telethon akkaunt (ixtiyoriy, /tglogin): {'✅' if await userprice.enabled() else '❌'}\n"
-        f"GPT kalit: {'✅' if cfg['key'] else '❌ yo`q'} · model: {cfg['model']}\n\n"
-        "/agent on | off\n/gptkey <kalit> — OpenAI kaliti (xabar o'chiriladi)\n/gptmodel <nom>\n"
-        "/agentkb <matn> — botlar haqida bilimlar (bo'sh qoldirsangiz joriy matn ko'rinadi)\n"
-        "/agentkino <matn> — kino bot haqida matn\n\n"
+        f"GPT kalit: {'✅' if cfg['key'] else '❌ yo‘q'} · model: {cfg['model']}\n\n"
+        "/agent on | off\n/gptkey &lt;kalit&gt; — OpenAI kaliti (xabar o'chiriladi)\n/gptmodel &lt;nom&gt;\n"
+        "/agentkb &lt;matn&gt; — botlar haqida bilimlar (bo'sh qoldirsangiz joriy matn ko'rinadi)\n"
+        "/agentkino &lt;matn&gt; — kino bot haqida matn\n\n"
         "Buyruqlar: /id /nft /gift /salom. Botlarga aloqasiz xabarga javob bermaydi.")
 
 
@@ -268,7 +269,7 @@ async def cmd_kb(m: Message, command: CommandObject):
     if command.args:
         await set_setting("agent_kb", command.args.strip())
         return await m.answer("✅ Bilimlar bazasi yangilandi.")
-    await m.answer("📚 Joriy bilimlar:\n\n" + (await _cfg())["kb"])
+    await m.answer("📚 Joriy bilimlar:\n\n" + html.escape((await _cfg())["kb"]))
 
 
 @router.message(Command("agentkino"))
@@ -278,4 +279,4 @@ async def cmd_kino(m: Message, command: CommandObject):
     if command.args:
         await set_setting("agent_kino", command.args.strip())
         return await m.answer("✅ Kino bot matni saqlandi.")
-    await m.answer("🎬 " + ((await _cfg())["kino"] or "hali kiritilmagan"))
+    await m.answer("🎬 " + html.escape((await _cfg())["kino"] or "hali kiritilmagan"))
