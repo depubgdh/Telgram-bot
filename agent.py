@@ -38,7 +38,7 @@ async def _cfg():
         "on": (await get_str_setting("agent_on", "0")) == "1",
         "key": await get_str_setting("openai_key", ""),
         "model": await get_str_setting("openai_model", "gpt-4o-mini"),
-        "kb": await get_str_setting("agent_kb", "") or DEFAULT_KB,
+        "kb": DEFAULT_KB + (("\n\nQO'SHIMCHA MA'LUMOT (egasi yozgan):\n" + extra) if (extra := await get_str_setting("agent_kb", "")) and extra.strip() != DEFAULT_KB.strip() else ""),
         "kino": await get_str_setting("agent_kino", ""),
     }
 
@@ -72,8 +72,9 @@ async def id_text(sender) -> str:
 async def ask_gpt(cfg: dict, history: list[dict], text: str) -> str | None:
     sys_prompt = (
         "Sen botlar egasining shaxsiy Telegram akkauntidagi AVTOMATIK yordamchisan (egasi hozir band yoki uxlayapti). "
-        "Faqat quyidagi bilimlar bazasidagi botlar haqidagi savollarga javob ber. Xabar botlarga aloqador bo'lmasa, "
-        "shaxsiy gap, salomlashish-xolhaxol, reklama yoki bilmaydigan narsa bo'lsa — JAVOB BERMA. "
+        "Quyidagi bilimlar bazasidagi botlar haqidagi har qanday savolga (bot nima qiladi, qanday ishlatiladi, NFT, sovg'a, balans, "
+        "to'lov, sotish, sotib olish, hamyon, kino va h.k.) javob ber — savol aniq botga tegishli bo'lsa har doim reply=true. "
+        "Faqat xabar botlarga umuman aloqasiz bo'lsa (ob-havo, shaxsiy gap, reklama, boshqa mavzu) reply=false. "
         "Javobing faqat JSON: {\"reply\": true yoki false, \"text\": \"javob matni\"}. reply=false bo'lsa text bo'sh. "
         "Qisqa, xushmuomala, foydalanuvchi qaysi tilda yozsa shu tilda (asosan o'zbekcha). "
         "Hech qachon boshqa odamlarning ma'lumoti, balans, parol, kalit haqida gapirma; pul, sovg'a yoki muddat va'da qilma; "
@@ -81,12 +82,17 @@ async def ask_gpt(cfg: dict, history: list[dict], text: str) -> str | None:
         f"BILIMLAR BAZASI:\n{cfg['kb']}" + (f"\n\nKINO BOT:\n{cfg['kino']}" if cfg["kino"] else "")
     )
     msgs = [{"role": "system", "content": sys_prompt}] + history + [{"role": "user", "content": text}]
+    body = {"model": cfg["model"], "messages": msgs, "temperature": 0.3, "response_format": {"type": "json_object"}}
     async with httpx.AsyncClient(timeout=40) as c:
-        r = await c.post("https://api.openai.com/v1/chat/completions",
-                         headers={"Authorization": f"Bearer {cfg['key']}"},
-                         json={"model": cfg["model"], "messages": msgs, "temperature": 0.3,
-                               "response_format": {"type": "json_object"}})
-    r.raise_for_status()
+        for _ in range(2):
+            r = await c.post("https://api.openai.com/v1/chat/completions",
+                             headers={"Authorization": f"Bearer {cfg['key']}"}, json=body)
+            if r.status_code == 400 and "temperature" in r.text:
+                body.pop("temperature", None)      # ba'zi modellar temperature ni qabul qilmaydi
+                continue
+            break
+    if r.status_code != 200:
+        raise RuntimeError(f"OpenAI {r.status_code}: {r.text[:300]}")
     data = json.loads(r.json()["choices"][0]["message"]["content"])
     if data.get("reply") is True and (data.get("text") or "").strip():
         return data["text"].strip()
@@ -95,6 +101,23 @@ async def ask_gpt(cfg: dict, history: list[dict], text: str) -> str | None:
 
 CMD_ABOUT = {"/nft", "/gift", "/nftbot", "/giftbot"}
 CMD_KINO = {"/kinobot", "/kinabot", "/kino"}
+
+
+_err_ts = 0.0
+
+
+async def _tell_admin(text: str):
+    global _err_ts
+    if time.time() - _err_ts < 600:
+        return
+    _err_ts = time.time()
+    try:
+        from admins import admin_ids
+        from bot import bot
+        for i in await admin_ids():
+            await bot.send_message(i, text)
+    except Exception:
+        pass
 
 
 async def decide(cfg: dict, uid: int, username: str | None, text: str, history: list[dict]) -> str | None:
@@ -120,6 +143,7 @@ async def decide(cfg: dict, uid: int, username: str | None, text: str, history: 
             reply = await ask_gpt(cfg, history, text[:1500])
     except Exception as e:
         log.warning("agent xato: %s", e)
+        await _tell_admin(f"⚠️ AI agent xatosi:\n{html.escape(str(e))[:500]}")
         return None
     if reply:
         _last[uid] = now
@@ -233,10 +257,25 @@ async def cmd_agent(m: Message, command: CommandObject):
         f"Business chatbot yo'li: ishlaydi (Telegram → Sozlamalar → Business → Chatbotlar)\n"
         f"Telethon akkaunt (ixtiyoriy, /tglogin): {'✅' if await userprice.enabled() else '❌'}\n"
         f"GPT kalit: {'✅' if cfg['key'] else '❌ yo‘q'} · model: {cfg['model']}\n\n"
-        "/agent on | off\n/gptkey &lt;kalit&gt; — OpenAI kaliti (xabar o'chiriladi)\n/gptmodel &lt;nom&gt;\n"
+        "/agent on | off\n/agenttest &lt;savol&gt; — GPT ishlashini tekshirish\n/gptkey &lt;kalit&gt; — OpenAI kaliti (xabar o'chiriladi)\n/gptmodel &lt;nom&gt;\n"
         "/agentkb &lt;matn&gt; — botlar haqida bilimlar (bo'sh qoldirsangiz joriy matn ko'rinadi)\n"
         "/agentkino &lt;matn&gt; — kino bot haqida matn\n\n"
         "Buyruqlar: /id /nft /gift /salom. Botlarga aloqasiz xabarga javob bermaydi.")
+
+
+@router.message(Command("agenttest"))
+async def cmd_test(m: Message, command: CommandObject):
+    if not await is_admin(m.from_user):
+        return
+    cfg = await _cfg()
+    if not cfg["key"]:
+        return await m.answer("Avval /gptkey ni kiriting.")
+    q = command.args or "nft botda sovg'ani qanday sotaman?"
+    try:
+        r = await ask_gpt(cfg, [], q)
+        await m.answer("✅ GPT ishlayapti.\n\n" + (html.escape(r) if r else "(bu savolga javob bermaslikni tanladi — savol botlarga aloqasiz deb topildi)"))
+    except Exception as e:
+        await m.answer("❌ Xato:\n" + html.escape(str(e))[:900])
 
 
 @router.message(Command("gptkey"))
