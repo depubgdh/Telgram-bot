@@ -59,7 +59,7 @@ async def main():
     await asyncio.gather(
         server.serve(),
         dp.start_polling(bot, allowed_updates=["message", "callback_query", "chat_join_request",
-                                               "pre_checkout_query", "business_connection"]),
+                                               "pre_checkout_query", "business_connection", "business_message"]),
     )
 
 

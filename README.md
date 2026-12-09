@@ -100,3 +100,5 @@ Bot ichida ham ulash mumkin: admin `/tglogin` (api_id, api_hash, telefon, kod `1
 
 ## AI avto-javob (shaxsiy akkaunt)
 `/tglogin` bilan akkaunt ulangach: `/gptkey sk-...`, `/agentkb <botlar haqida matn>`, `/agent on`. Agent faqat shaxsiy chatlarda va faqat botlarga oid savollarga javob beradi (`/id`, `/nft`, `/gift`, `/salom`), qolganiga indamaydi.
+
+Business chatbot rejimi: Telegram → Sozlamalar → Business → Chatbotlar → botni tanlang (xabarlarga javob berish ruxsati). Kerak bo'lsa `/gptkey`, `/agent on` yetarli, Telethon shart emas. Egasi o'zi yozsa, 10 daqiqa yordamchi jim turadi.

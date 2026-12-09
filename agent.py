@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import time
+import types
 
 import httpx
 from aiogram import Router
@@ -95,22 +96,16 @@ CMD_ABOUT = {"/nft", "/gift", "/nftbot", "/giftbot"}
 CMD_KINO = {"/kinobot", "/kinabot", "/kino"}
 
 
-async def on_message(event):
-    cfg = await _cfg()
-    if not (cfg["on"] and cfg["key"]):
-        return
-    m = event.message
-    if not m.is_private or m.out or not (m.raw_text or "").strip():
-        return
-    sender = await event.get_sender()
-    if not sender or getattr(sender, "bot", False) or getattr(sender, "is_self", False):
-        return
+async def decide(cfg: dict, uid: int, username: str | None, text: str, history: list[dict]) -> str | None:
+    """Javob matni yoki None (indamaslik). Ikkala yo'l (Business chatbot va Telethon) shuni ishlatadi."""
     now = time.time()
-    if now - _last.get(sender.id, 0) < 3:       # spamga qarshi
-        return
-    text = m.raw_text.strip()
+    if now - _last.get(uid, 0) < 3:       # spamga qarshi
+        return None
+    text = text.strip()
+    if not text:
+        return None
     head = text.split()[0].lower().split("@")[0]
-    reply = None
+    sender = types.SimpleNamespace(id=uid, username=username)
     try:
         if head in ("/id", "id"):
             reply = await id_text(sender)
@@ -121,20 +116,80 @@ async def on_message(event):
         elif head in CMD_KINO and cfg["kino"]:
             reply = "🎬 " + cfg["kino"]
         else:
-            hist = []
-            async for h in event.client.iter_messages(event.chat_id, limit=7):
-                if h.id != m.id and (h.raw_text or "").strip():
-                    hist.append({"role": "assistant" if h.out else "user", "content": h.raw_text[:500]})
-            hist.reverse()
-            reply = await ask_gpt(cfg, hist, text[:1500])
+            reply = await ask_gpt(cfg, history, text[:1500])
     except Exception as e:
         log.warning("agent xato: %s", e)
+        return None
+    if reply:
+        _last[uid] = now
+    return reply
+
+
+async def on_message(event):
+    """Telethon yo'li (ixtiyoriy)."""
+    cfg = await _cfg()
+    if not (cfg["on"] and cfg["key"]):
         return
+    m = event.message
+    if not m.is_private or m.out or not (m.raw_text or "").strip():
+        return
+    sender = await event.get_sender()
+    if not sender or getattr(sender, "bot", False) or getattr(sender, "is_self", False):
+        return
+    hist = []
+    async for h in event.client.iter_messages(event.chat_id, limit=7):
+        if h.id != m.id and (h.raw_text or "").strip():
+            hist.append({"role": "assistant" if h.out else "user", "content": h.raw_text[:500]})
+    hist.reverse()
+    reply = await decide(cfg, sender.id, sender.username, m.raw_text, hist)
     if not reply:
-        return          # botlarga aloqasiz — indamaymiz
-    _last[sender.id] = now
+        return
     await asyncio.sleep(min(4, 1 + len(reply) / 200))
     await event.reply("🤖 " + reply[:3800])
+
+
+# ------------------------------------------------------------------ Telegram Business chatbot yo'li
+_owner: dict[str, int] = {}                 # business_connection_id -> egasining tg_id si
+_owner_active: dict[int, float] = {}        # chat_id -> egasi oxirgi marta yozgan vaqt
+_hist: dict[int, list[dict]] = {}
+
+
+@router.business_message()
+async def on_business_message(m: Message):
+    from bot import bot
+    cfg = await _cfg()
+    if not (cfg["on"] and cfg["key"]) or not m.business_connection_id or not m.from_user:
+        return
+    bc_id = m.business_connection_id
+    if bc_id not in _owner:
+        try:
+            bc = await bot.get_business_connection(bc_id)
+            _owner[bc_id] = bc.user.id
+        except Exception as e:
+            log.warning("business connection: %s", e)
+            return
+    if m.from_user.id == _owner[bc_id]:
+        _owner_active[m.chat.id] = time.time()      # egasi o'zi yozdi — yordamchi jim turadi
+        return
+    if m.from_user.is_bot or time.time() - _owner_active.get(m.chat.id, 0) < 600:
+        return
+    text = (m.text or m.caption or "").strip()
+    if not text:
+        return
+    hist = _hist.setdefault(m.chat.id, [])
+    reply = await decide(cfg, m.from_user.id, m.from_user.username, text, list(hist))
+    hist.append({"role": "user", "content": text[:500]})
+    if not reply:
+        del hist[:-8]
+        return
+    hist.append({"role": "assistant", "content": reply[:500]})
+    del hist[:-8]
+    try:
+        await bot.send_chat_action(m.chat.id, "typing", business_connection_id=bc_id)
+        await asyncio.sleep(min(4, 1 + len(reply) / 200))
+        await bot.send_message(m.chat.id, "🤖 " + reply[:3800], business_connection_id=bc_id)
+    except Exception as e:
+        log.warning("business javob: %s", e)
 
 
 async def watcher():
@@ -174,7 +229,8 @@ async def cmd_agent(m: Message, command: CommandObject):
     cfg = await _cfg()
     await m.answer(
         f"🤖 <b>AI agent</b>: {'✅ yoqilgan' if cfg['on'] else '⛔ o`chiq'}\n"
-        f"Akkaunt (/tglogin): {'✅' if await userprice.enabled() else '❌ ulanmagan'}\n"
+        f"Business chatbot yo'li: ishlaydi (Telegram → Sozlamalar → Business → Chatbotlar)\n"
+        f"Telethon akkaunt (ixtiyoriy, /tglogin): {'✅' if await userprice.enabled() else '❌'}\n"
         f"GPT kalit: {'✅' if cfg['key'] else '❌ yo`q'} · model: {cfg['model']}\n\n"
         "/agent on | off\n/gptkey <kalit> — OpenAI kaliti (xabar o'chiriladi)\n/gptmodel <nom>\n"
         "/agentkb <matn> — botlar haqida bilimlar (bo'sh qoldirsangiz joriy matn ko'rinadi)\n"
