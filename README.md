@@ -97,3 +97,6 @@ Telegram sovg'a sahifasidagi «Oxirgi narx» faqat oddiy akkaunt orqali olinadi.
 Sozlanmasa, `/floor Kolleksiya 7.5` bilan qo'lda kiritilgan narx ishlatiladi.
 
 Bot ichida ham ulash mumkin: admin `/tglogin` (api_id, api_hash, telefon, kod `1-2-3-4-5`, kerak bo'lsa parol). Holat: `/tgstatus`, o'chirish: `/tglogout`.
+
+## AI avto-javob (shaxsiy akkaunt)
+`/tglogin` bilan akkaunt ulangach: `/gptkey sk-...`, `/agentkb <botlar haqida matn>`, `/agent on`. Agent faqat shaxsiy chatlarda va faqat botlarga oid savollarga javob beradi (`/id`, `/nft`, `/gift`, `/salom`), qolganiga indamaydi.
